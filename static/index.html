@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校园失物招领 · 登记</title>
+  <link rel="stylesheet" href="register.css">
+</head>
+<body>
+  <main class="page">
+    <header class="head">
+      <h1>校园失物招领</h1>
+      <p class="lead">登记遗失或拾物信息，系统会按类别、时间和地点推荐候选。</p>
+    </header>
+
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab is-active" data-type="lost" role="tab" aria-selected="true">我丢了东西</button>
+        <button type="button" class="tab" data-type="found" role="tab" aria-selected="false">我捡到东西</button>
+      </div>
+
+      <form id="report-form" novalidate>
+        <input type="hidden" id="type" name="type" value="lost">
+
+        <div class="field">
+          <span class="label">物品类别 <span class="req">*</span></span>
+          <div class="cats" role="radiogroup" aria-label="物品类别">
+            <label class="cat"><input type="radio" name="category" value="bottle"><span>水杯</span></label>
+            <label class="cat"><input type="radio" name="category" value="card"><span>证件</span></label>
+            <label class="cat"><input type="radio" name="category" value="electronics"><span>电子产品</span></label>
+            <label class="cat"><input type="radio" name="category" value="umbrella"><span>雨伞</span></label>
+            <label class="cat"><input type="radio" name="category" value="other"><span>其他</span></label>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label class="label" for="occurred_at">时间 <span class="req">*</span></label>
+            <input type="datetime-local" id="occurred_at" name="occurred_at">
+            <p class="hint">按北京时间填写，精确到分钟。</p>
+          </div>
+          <div class="field">
+            <label class="label" for="place_id">地点 <span class="req">*</span></label>
+            <select id="place_id" name="place_id">
+              <option value="">加载中…</option>
+            </select>
+            <p class="hint">选择最接近的地标。</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="description">物品特征（选填）</label>
+          <textarea id="description" name="description" rows="3" maxlength="200" placeholder="例如：黑色保温杯，杯身有划痕"></textarea>
+        </div>
+
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+
+        <button type="submit" id="submit-btn" class="submit">提交遗失登记</button>
+      </form>
+    </section>
+
+    <p class="foot">课程演示项目，数据中的模拟记录会在文档中标注。</p>
+  </main>
+
+  <script src="register.js"></script>
+</body>
+</html>
