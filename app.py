@@ -33,9 +33,20 @@ def get_db():
         yield db
 
 
-def require_demo_mode():
-    if os.getenv("DEMO_MODE", "false").lower() != "true":
-        raise HTTPException(503, "write and private-report APIs require authentication; enable DEMO_MODE only for local testing")
+def report_reader(request: Request, db: Session = Depends(get_db)):
+    if (os.getenv("DEMO_MODE", "false").lower() == "true" and not request.cookies.get("campus_session")
+            and request.client and request.client.host in {"127.0.0.1", "::1", "testclient"}):
+        return None
+    from backend.auth import actor_from_request
+    return actor_from_request(request, db)
+
+
+def report_writer(request: Request, db: Session = Depends(get_db)):
+    if (os.getenv("DEMO_MODE", "false").lower() == "true" and not request.cookies.get("campus_session")
+            and request.client and request.client.host in {"127.0.0.1", "::1", "testclient"}):
+        return None
+    from backend.auth import actor_from_request
+    return actor_from_request(request, db, write=True)
 
 
 def init_db():
@@ -140,10 +151,10 @@ def search_found(db: Session, *, category=None, q=None, found_after=None, found_
     return {"items": items, "page": page, "page_size": page_size, "total": total}
 
 
-@app.post("/api/reports", status_code=201, dependencies=[Depends(require_demo_mode)])
-def create_report(data: ReportIn, db: Session = Depends(get_db)):
+@app.post("/api/reports", status_code=201)
+def create_report(data: ReportIn, db: Session = Depends(get_db), actor=Depends(report_writer)):
     location = data.location
-    row = Report(type=data.type, item_name=data.item_name, category=data.category,
+    row = Report(owner_id=actor.user_id if actor else None, type=data.type, item_name=data.item_name, category=data.category,
                  description=data.description, occurred_at=data.occurred_at,
                  last_seen_at=data.last_seen_at, noticed_missing_at=data.noticed_missing_at,
                  location_precision=location.location_precision, location_name=location.name,
@@ -185,12 +196,14 @@ def found_detail(report_id: int, db: Session = Depends(get_db)):
     return found_public(row, desk)
 
 
-@app.get("/api/reports/{lost_id}/matches", dependencies=[Depends(require_demo_mode)])
+@app.get("/api/reports/{lost_id}/matches")
 def matches(lost_id: int, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
-            db: Session = Depends(get_db)):
+            db: Session = Depends(get_db), actor=Depends(report_reader)):
     lost = db.get(Report, lost_id)
     if lost is None or lost.type != "lost":
         raise HTTPException(404, "lost report not found")
+    if actor is not None and lost.owner_id != actor.user_id:
+        raise HTTPException(403, "not your lost report")
     loc = public_location(lost)
     # A time of merely noticing the loss is not a reliable earliest-found bound.
     after = lost.last_seen_at or lost.occurred_at
@@ -206,7 +219,8 @@ def matches(lost_id: int, page: int = Query(1, ge=1), page_size: int = Query(20,
 
 @app.get("/api/desks")
 def list_desks(db: Session = Depends(get_db)):
-    return {"items": [desk_public(d) for d in db.scalars(select(Desk).where(Desk.active == True).order_by(Desk.desk_id)).all()]}
+    items = [desk_public(d) for d in db.scalars(select(Desk).where(Desk.active == True).order_by(Desk.desk_id)).all()]
+    return {"items": items, "page": 1, "page_size": len(items), "total": len(items)}
 
 
 @app.get("/api/map-config")
@@ -233,6 +247,11 @@ async def amap_proxy(path: str, request: Request):
     headers = {"content-type": upstream.headers.get("content-type", "application/octet-stream")}
     return Response(content=upstream.content, status_code=upstream.status_code, headers=headers)
 
+
+from backend.auth import router as auth_router
+app.include_router(auth_router)
+from backend.workflow import router as workflow_router
+app.include_router(workflow_router)
 
 static = Path(__file__).parent / "static"
 if static.is_dir():

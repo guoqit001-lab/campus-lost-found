@@ -1,13 +1,13 @@
-# B 模块：PostgreSQL 首轮联调
+# B 模块：PostgreSQL API 实现
 
 ## 文档入口
 
 - [B 模块开发思路](docs/B模块_开发思路.md)：职责边界、阶段顺序、状态机、文件组织和验收重点。
 - [B 模块接口契约草案](docs/B模块_接口契约.md)：给 A/C 确认的字段、返回结构和后续接口。
 
-本轮仅整理 B 模块文档与文件组织，**不进行远程数据库连接、初始化或联调运行**。以下命令供以后开始联调时使用。
+本轮已把 B 负责的接口写入本地 B 分支，**没有连接远程 PostgreSQL，也没有与 A/C 联调或推送 GitHub**。以下命令供以后开始联调时使用。
 
-此目录目前实现**登记、公开拾物搜索、默认匹配、招领点列表和高德代理**，用于三人第一轮联调。附件中的登录、认领、交存、归还、消息、通知等真实试点功能**尚未实现**，不可当作已完成的试点后端。私有遗失记录和写接口仅在 `DEMO_MODE=true` 时开放，且该模式只能在本机运行。
+已实现登记、公开拾物搜索、默认匹配、招领点列表、高德代理，以及邮箱验证码会话、CSRF、我的记录、交存、认领、核验、两种归还、站内消息、联系方式主动共享和通知的 API。正式使用前仍需 PostgreSQL 迁移与实际连接验证、SMTP 配置、请求限流、安全审查、部署 HTTPS 和三人联调；当前不能视为可上线的试点后端。
 
 ## 本地安装和连接
 
@@ -31,7 +31,7 @@ $env:DEMO_MODE = 'true'
 .\.venv\Scripts\python -m pytest -q
 ```
 
-不要在公网开启 `DEMO_MODE`。真实试点必须先实现账号、授权、CSRF、限流及审核流程。远程 PostgreSQL 应限制来源地址，使用专门应用账号和加密连接；切勿在公开仓库或聊天中粘贴密码。
+不要在公网开启 `DEMO_MODE`。正式模式要求 `AUTH_PEPPER`、`ALLOWED_EMAIL_DOMAIN`、SMTP 与 HTTPS；浏览器从 `/api/me` 取得 CSRF Token，写请求传 `X-CSRF-Token`。**目前没有全局/IP 限流和正式迁移脚本**，上线前必须补齐。远程 PostgreSQL 应限制来源地址，使用专门应用账号和加密连接；切勿在公开仓库或聊天中粘贴密码。
 
 ## A、C 首轮接口
 
@@ -39,6 +39,8 @@ $env:DEMO_MODE = 'true'
 - `GET /api/reports/{lost_id}/matches` → `{lost, items, applied_filters, page, page_size, total}`。只有可靠的 `last_seen_at` 或 `occurred_at` 才作为时间下限；仅有 `noticed_missing_at` 时不设时间下限。已知坐标时默认搜索公开拾到位置周围 300 米；未知/文字地点时不设地点限制。
 - `GET /api/found-reports?category=bottle`，可选 `q`、`found_after`、`found_before`、成组的 `lng/lat/radius_m`、`desk_id`、`page`、`page_size`。
 - `GET /api/found-reports/{id}`，`GET /api/desks`，`GET /api/map-config`。
+- 身份接口：`POST /api/auth/email/request-code`、`POST /api/auth/email/verify`、`POST /api/auth/logout`、`GET /api/me`。仅本机 `DEMO_MODE` 的验证码响应带 `demo_code`；正式环境须配置 SMTP。
+- 记录/交接接口：`GET /api/me/reports`、`PATCH /api/reports/{id}`、三种交存操作、招领处队列、认领创建/查看/动作、消息、联系方式共享、本人通知。路径和请求字段详见 [接口契约](docs/B模块_接口契约.md) 与 `/docs`。
 - 地图代理前缀 `/_AMapService`，需在进程环境设置 `AMAP_WEB_KEY`、`AMAP_SECURITY_JS_CODE`。Web Key 可返回给浏览器，安全密钥只在服务端追加到代理请求。
 
 首轮登记样例：

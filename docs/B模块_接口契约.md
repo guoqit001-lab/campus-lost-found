@@ -1,6 +1,6 @@
 # B 模块接口契约草案（供 A/C 确认）
 
-状态：**草案**。这是 B 对外承诺的字段与状态，不代表所有接口已经实现。实际接口实现进度见 `../BACKEND.md`。
+状态：**待 A/C 确认**。主要路径已有本地实现，但未做三人联调和远程 PostgreSQL 验证；实际接口以 `/docs` 和 `../BACKEND.md` 为准。
 
 ## 通用约定
 
@@ -48,7 +48,7 @@
     "description": "黑色杯身",
     "occurred_at": "2026-12-05T13:00:00+08:00",
     "custody_status": "held_by_finder",
-    "public_location": {"label": "图书馆附近", "lng": 114.362, "lat": 30.54, "radius_m": 150},
+    "public_location": {"label": "位置约略", "lng": 114.362, "lat": 30.54, "radius_m": 150},
     "pickup_desk": null,
     "distance_m": null
   }],
