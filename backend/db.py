@@ -1,8 +1,14 @@
 import os
 from datetime import datetime
+from pathlib import Path
+
+from dotenv import load_dotenv
 
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, create_engine, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 
 class Base(DeclarativeBase):

@@ -13,10 +13,11 @@
 
 从仓库根目录运行（Python 3.11+）：
 
+项目会自动读取根目录的 `.env`；它已被 `.gitignore` 排除。`.env.example` 仅用于展示字段，不能放真实密码。若本机已有 `.env`，不必再在命令行设置 `DATABASE_URL`。远程连接默认要求 TLS (`sslmode=require`)；如服务器未启用 TLS，优先配置 TLS 或 SSH 隧道，不建议改成明文连接。
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-$env:DATABASE_URL = 'postgresql+psycopg://lost_found:你的密码@你的主机:5432/LOST_FOUND'
 $env:DEMO_MODE = 'true'
 .\.venv\Scripts\python -m backend.cli init-db
 .\.venv\Scripts\python -m backend.cli seed-demo
