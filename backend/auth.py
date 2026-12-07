@@ -107,7 +107,8 @@ def request_code(payload: EmailRequest, request: Request, db: Session = Depends(
         db.add(EmailCode(email=email, code_hash=digest(code), expires_at=now() + timedelta(minutes=10), requested_at=now(), attempts=0))
     db.commit()
     result = {"message": "code sent"}
-    if demo and request.client and request.client.host in {"127.0.0.1", "::1", "testclient"}:
+    local = request.client and request.client.host in {"127.0.0.1", "::1", "testclient"}
+    if demo and (local or os.getenv("ALLOW_REMOTE_DEMO_CODES", "false").lower() == "true"):
         result["demo_code"] = code
     return result
 
