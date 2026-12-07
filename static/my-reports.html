@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校园失物招领 · 我的登记</title>
+  <link rel="stylesheet" href="register.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/">校园失物招领</a>
+      <nav>
+        <a href="/">登记</a>
+        <a class="active" href="/my-reports.html">我的登记</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap layout">
+    <section class="form-col">
+      <div class="card">
+        <h2>我的登记</h2>
+        <p class="hint" id="summary">加载中…</p>
+        <div id="list"></div>
+      </div>
+    </section>
+
+    <aside class="side-col">
+      <div class="card side-card">
+        <h3>能做哪些事</h3>
+        <ul class="steps">
+          <li>找到东西了，点「已找回」关掉记录</li>
+          <li>捡到的东西点「交到招领处」，登记交存</li>
+          <li>登记信息填错了，可以撤回后重填</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <script src="my-reports.js"></script>
+</body>
+</html>
