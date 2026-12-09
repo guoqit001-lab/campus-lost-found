@@ -205,7 +205,7 @@
 
         var ok = actionButton('确认交存', function () {
           ok.disabled = true;
-          request('POST', '/api/reports/' + reportId + '/deposit-request', { desk_id: select.value })
+          request('POST', '/api/reports/' + reportId + '/deposit-request', { desk_id: parseInt(select.value, 10) })
             .then(load)
             .catch(function (err) {
               ok.disabled = false;
