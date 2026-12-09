@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>搜索拾物 | 校园失物招领</title>
+  <link rel="stylesheet" href="/results/site.css">
+  <script type="module" src="/results/search.js"></script>
+</head>
+<body>
+  <header class="site-header"><nav class="shell nav" aria-label="主导航">
+    <a class="brand" href="/">校园失物招领</a>
+    <a href="/results.html" aria-current="page">搜索拾物</a>
+    <a href="/claims/index.html">我的认领</a>
+    <a href="/desk/index.html">值班处理</a>
+  </nav></header>
+  <main class="shell">
+    <h1>搜索拾物</h1>
+    <p id="lost-status" class="notice" role="status" hidden></p>
+    <p id="lost-summary" class="notice" hidden></p>
+    <form id="search-form" class="panel search-form">
+      <div class="fields">
+        <label>物品类别<select name="category" id="category"><option value="">全部类别</option></select></label>
+        <label>物品关键词<input name="q" id="q" type="search" placeholder="例如 黑色保温杯"></label>
+        <label>领取地点<select name="desk_id" id="desk-id"><option value="">不限招领处</option></select></label>
+      </div>
+      <div class="toggles">
+        <label class="check"><input type="checkbox" id="use-time">按拾到时间筛选</label>
+        <label class="check"><input type="checkbox" id="use-location">按拾到地点筛选</label>
+      </div>
+      <div class="fields" id="time-fields" hidden>
+        <label>最早拾到时间（北京时间）<input id="found-after" type="datetime-local"></label>
+        <label>最晚拾到时间（可选）<input id="found-before" type="datetime-local"></label>
+      </div>
+      <div class="fields" id="location-fields" hidden>
+        <label>中心点经度<input type="number" id="center-lng" step="any" min="-180" max="180"></label>
+        <label>中心点纬度<input type="number" id="center-lat" step="any" min="-90" max="90"></label>
+        <label>搜索半径（米）<input type="number" id="radius" step="1" min="1" max="5000" value="300"></label>
+        <p class="hint">可在地图上点选中心，也可填写高德坐标。</p>
+      </div>
+      <div class="actions">
+        <button type="submit">搜索</button>
+        <a href="/results.html">清空条件</a>
+      </div>
+      <p id="search-status" role="status" class="inline-status" hidden></p>
+    </form>
+    <div class="results-grid">
+      <section class="panel map-panel" aria-labelledby="map-title">
+        <h2 id="map-title">拾到地点地图</h2>
+        <p class="hint legend">遗失位置 · 拾到地点 · 搜索范围</p>
+        <div id="map-frame" class="map-frame">
+          <div id="campus-map" class="map-canvas" aria-label="地图和位置标记"></div>
+          <p id="map-status" class="map-status" role="status">正在加载高德地图…</p>
+        </div>
+        <div id="map-records" class="actions map-records" hidden></div>
+      </section>
+      <section class="panel" aria-labelledby="results-title">
+        <div class="section-header"><h2 id="results-title">拾物候选</h2><p id="result-count" class="hint"></p></div>
+        <p id="empty-results" role="status">请选择物品类别或填写关键词后搜索。</p>
+        <ul id="result-list" class="records"></ul>
+        <div id="result-pages" class="pager" aria-label="候选分页"></div>
+      </section>
+    </div>
+    <dialog id="found-dialog" aria-labelledby="detail-title">
+      <div class="section-header">
+        <h2 id="detail-title">拾物详情</h2>
+        <form method="dialog"><button class="secondary" aria-label="关闭详情">关闭</button></form>
+      </div>
+      <div id="found-detail" class="stack"></div>
+      <p id="detail-status" class="inline-status" role="status" hidden></p>
+    </dialog>
+  </main>
+</body>
+</html>

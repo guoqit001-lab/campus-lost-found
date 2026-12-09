@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>值班处理 | 校园失物招领</title>
+  <link rel="stylesheet" href="/results/site.css">
+  <script type="module" src="/desk/desk.js"></script>
+</head>
+<body>
+  <header class="site-header"><nav class="shell nav" aria-label="主导航">
+    <a class="brand" href="/">校园失物招领</a>
+    <a href="/results.html">搜索拾物</a>
+    <a href="/claims/index.html">我的认领</a>
+    <a href="/desk/index.html" aria-current="page">值班处理</a>
+  </nav></header>
+  <main class="shell">
+    <h1>值班处理</h1>
+    <p id="access-status" class="notice" role="status">正在读取值班权限…</p>
+    <section id="desk-view" class="panel stack" aria-labelledby="queue-title" hidden>
+      <div class="section-header"><h2 id="queue-title">招领处队列</h2><button type="button" class="secondary" id="refresh-queue">刷新队列</button></div>
+      <div class="fields">
+        <label>当前招领处<select id="desk-select"></select></label>
+        <label>处理阶段<select id="queue-stage">
+          <option value="pending_deposit">待接收</option>
+          <option value="review">待核验</option>
+          <option value="pickup">待领取</option>
+        </select></label>
+      </div>
+      <ul id="queue-items" class="records"></ul>
+      <div id="queue-pages" class="pager" aria-label="队列分页"></div>
+      <p id="queue-status" role="status" class="inline-status" hidden></p>
+      <p id="deposit-status" role="status" class="inline-status" hidden></p>
+    </section>
+  </main>
+</body>
+</html>
