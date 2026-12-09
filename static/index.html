@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校园失物招领 · 登记</title>
+  <link rel="stylesheet" href="register.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/">校园失物招领</a>
+      <nav>
+        <a class="active" href="/">登记</a>
+        <a href="/my-reports.html">我的登记</a>
+        <a href="/login.html" id="auth-link">登录</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div id="auth-banner" class="banner hidden">
+      你还没有登录。可以先填写，提交时会要求登录；也可以直接<a href="/login.html?next=/">去登录</a>。
+    </div>
+  </div>
+
+  <main class="wrap layout">
+    <section class="form-col">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab is-active" data-type="lost" role="tab">我丢了东西</button>
+        <button type="button" class="tab" data-type="found" role="tab">我捡到东西</button>
+      </div>
+
+      <form id="report-form" novalidate>
+        <input type="hidden" id="type" name="type" value="lost">
+
+        <section class="card">
+          <h2>物品信息</h2>
+
+          <div class="field">
+            <label class="label" for="item_name">物品名称 <span class="req">*</span></label>
+            <input type="text" id="item_name" maxlength="40" placeholder="例如：黑色保温杯">
+          </div>
+
+          <div class="field">
+            <span class="label">类别 <span class="req">*</span></span>
+            <div class="chips" role="radiogroup">
+              <label class="chip"><input type="radio" name="category" value="bottle"><span>水杯</span></label>
+              <label class="chip"><input type="radio" name="category" value="card"><span>证件</span></label>
+              <label class="chip"><input type="radio" name="category" value="electronics"><span>电子产品</span></label>
+              <label class="chip"><input type="radio" name="category" value="umbrella"><span>雨伞</span></label>
+              <label class="chip"><input type="radio" name="category" value="bag"><span>包</span></label>
+              <label class="chip"><input type="radio" name="category" value="other"><span>其他</span></label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="label" for="description">公开描述</label>
+            <textarea id="description" rows="2" maxlength="200" placeholder="会展示在公开列表里，不要写证件号、手机号"></textarea>
+            <p class="hint">别人能看到的特征，写颜色、款式、大致外观即可。</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>时间</h2>
+
+          <div id="time-lost">
+            <div class="row">
+              <div class="field">
+                <label class="label" for="last_seen_at">最后确认东西还在</label>
+                <input type="datetime-local" id="last_seen_at">
+                <p class="hint">知道大概时间就填，记不准可以留空。</p>
+              </div>
+              <div class="field">
+                <label class="label" for="noticed_missing_at">发现不见了</label>
+                <input type="datetime-local" id="noticed_missing_at">
+              </div>
+            </div>
+          </div>
+
+          <div id="time-found" class="hidden">
+            <div class="field">
+              <label class="label" for="occurred_at">拾到时间 <span class="req">*</span></label>
+              <input type="datetime-local" id="occurred_at">
+            </div>
+          </div>
+
+          <p class="hint">时间按北京时间填写，精确到分钟即可。</p>
+        </section>
+
+        <section class="card">
+          <h2>地点</h2>
+
+          <div class="modes">
+            <button type="button" class="mode is-active" data-mode="point">具体点</button>
+            <button type="button" class="mode" data-mode="area">大概范围</button>
+            <button type="button" class="mode" data-mode="text">只记得文字</button>
+            <button type="button" class="mode" data-mode="unknown" id="mode-unknown">不知道在哪</button>
+          </div>
+
+          <div class="field" id="map-field">
+            <div id="map" class="map">
+              <div class="map-mask" id="map-mask">正在加载地图…</div>
+            </div>
+            <p class="hint" id="map-hint">在地图上点一下，标出位置。</p>
+          </div>
+
+          <div class="field hidden" id="radius-field">
+            <span class="label">范围半径</span>
+            <div class="chips">
+              <label class="chip"><input type="radio" name="radius" value="50"><span>50 米</span></label>
+              <label class="chip"><input type="radio" name="radius" value="150" checked><span>150 米</span></label>
+              <label class="chip"><input type="radio" name="radius" value="300"><span>300 米</span></label>
+            </div>
+          </div>
+
+          <div class="field" id="name-field">
+            <label class="label" for="location_name">地点名称</label>
+            <input type="text" id="location_name" maxlength="40" placeholder="例如：图书馆东门">
+          </div>
+
+          <div class="field hidden" id="text-field">
+            <label class="label" for="location_note">地点描述</label>
+            <textarea id="location_note" rows="2" maxlength="100" placeholder="例如：东区宿舍附近、二教北侧楼梯口"></textarea>
+          </div>
+
+          <p class="hint hidden" id="unknown-hint">不知道在哪丢的也能登记，系统会按物品和时间帮你找。</p>
+        </section>
+
+        <div class="submit-bar">
+          <p id="status" class="status" role="status" aria-live="polite"></p>
+          <button type="submit" id="submit-btn" class="submit">提交遗失登记</button>
+        </div>
+      </form>
+    </section>
+
+    <aside class="side-col">
+      <div class="card side-card">
+        <h3>登记之后</h3>
+        <ul class="steps">
+          <li>遗失登记会跳转到候选页，看看有没有人捡到</li>
+          <li>拾物登记后会留在本页，等失主来认领</li>
+          <li>捡到东西可以先自己保管，也可以交到招领处</li>
+        </ul>
+      </div>
+      <div class="card side-card muted">
+        <h3>小提示</h3>
+        <p>地图加载不出来也能登记：用「只记得文字」或「不知道在哪」两种方式，照样能提交。</p>
+      </div>
+    </aside>
+  </main>
+
+  <script src="register.js"></script>
+</body>
+</html>

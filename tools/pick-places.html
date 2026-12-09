@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>地标坐标采集</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex;
+      flex-direction: column;
+      background: #f3f5f8;
+      color: #1f2a33;
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      font-size: 14px;
+    }
+
+    header { padding: 14px 18px 8px; }
+    header h1 { margin: 0 0 4px; font-size: 18px; }
+    header p { margin: 0; color: #66727d; font-size: 13px; }
+
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 18px;
+      background: #fff;
+      border-top: 1px solid #e3e8ee;
+      border-bottom: 1px solid #e3e8ee;
+    }
+    .bar label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .bar input {
+      width: 260px;
+      padding: 6px 8px;
+      border: 1px solid #d8dfe6;
+      border-radius: 6px;
+      font: inherit;
+    }
+    .bar input:focus { border-color: #1a6fe0; outline: none; }
+    .bar button, .actions button {
+      padding: 7px 14px;
+      border: none;
+      border-radius: 7px;
+      background: #1a6fe0;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+    .bar button:disabled { background: #9db8dd; cursor: not-allowed; }
+    .bar .status { color: #8a959f; font-size: 13px; }
+    .bar .status.error { color: #b3261e; }
+
+    main { flex: 1; display: flex; min-height: 0; }
+    #map { flex: 1; position: relative; background: #dfe5ea; }
+    #map .placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #66727d;
+    }
+
+    aside {
+      width: 380px;
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+      border-left: 1px solid #e3e8ee;
+      padding: 14px;
+      overflow: auto;
+    }
+    aside h2 { margin: 0 0 8px; font-size: 14px; }
+    aside .pick { margin-bottom: 10px; }
+    aside .pick select {
+      width: 100%;
+      padding: 7px 8px;
+      border: 1px solid #d8dfe6;
+      border-radius: 6px;
+      font: inherit;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 6px 4px; border-bottom: 1px solid #eef1f4; text-align: left; }
+    th { color: #66727d; font-weight: 600; }
+    td.num { font-family: Consolas, monospace; font-size: 12px; }
+    .tag { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; }
+    .tag.done { background: #e9f7ee; color: #1e7a3c; }
+    .tag.todo { background: #f1f3f5; color: #8a959f; }
+
+    .actions { display: flex; gap: 8px; margin-top: 12px; }
+    .actions button { flex: 1; }
+    .actions button.ghost { background: #eef1f4; color: #1f2a33; }
+
+    @media (max-width: 900px) {
+      main { flex-direction: column; }
+      #map { height: 55vh; }
+      aside { width: auto; border-left: none; border-top: 1px solid #e3e8ee; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>地标坐标采集</h1>
+    <p>选地标 → 在地图上点建筑入口 → 坐标自动填入 → 复制或下载 places.json</p>
+  </header>
+
+  <section class="bar">
+    <label>Key <input id="key" placeholder="Web端(JS API) 的 Key" autocomplete="off"></label>
+    <label>安全密钥 <input id="jscode" type="password" placeholder="securityJsCode" autocomplete="off"></label>
+    <button id="load">加载地图</button>
+    <span class="status" id="status">Key 只存在浏览器本地，不会上传</span>
+  </section>
+
+  <main>
+    <div id="map"><div class="placeholder" id="placeholder">填入 Key 后点「加载地图」</div></div>
+
+    <aside>
+      <h2>地标</h2>
+      <div class="pick">
+        <select id="place"></select>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>地标</th><th>经度</th><th>纬度</th><th>状态</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+
+      <div class="actions">
+        <button id="copy">复制 JSON</button>
+        <button id="download">下载文件</button>
+        <button id="reset" class="ghost">恢复占位</button>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+
+    /* 初始值 = 当前的占位坐标，id / name 必须与 places.json 一致 */
+    var DEFAULT_PLACES = [
+      { id: 'library', name: '图书馆', lng: 114.3614, lat: 30.529071 },
+      { id: 'teach-1', name: '1号教学楼', lng: 114.361419, lat: 30.526495 },
+      { id: 'teach-2', name: '2号教学楼', lng: 114.362371, lat: 30.526484 },
+      { id: 'teach-3', name: '3号教学楼', lng: 114.360144, lat: 30.52645 },
+      { id: 'teach-5', name: '5号教学楼', lng: 114.360058, lat: 30.525949 },
+      { id: 'surveying', name: '测绘学院', lng: 114.362367, lat: 30.52596 },
+      { id: 'resource-env', name: '资源与环境科学学院', lng: 114.360327, lat: 30.525402 },
+      { id: 'lab-building', name: '教学实验大楼', lng: 114.36222, lat: 30.52548 },
+      { id: 'lmai', name: '测绘遥感信息工程全国重点实验室', lng: 114.360438, lat: 30.527011 },
+      { id: 'field', name: '操场', lng: 114.361279, lat: 30.527633 },
+      { id: 'basketball', name: '篮球场', lng: 114.362385, lat: 30.528433 },
+      { id: 'gym', name: '体育馆', lng: 114.362462, lat: 30.527613 },
+      { id: 'activity-center', name: '学生活动中心', lng: 114.362401, lat: 30.527131 },
+      { id: 'canteen-1', name: '学生1食堂', lng: 114.359212, lat: 30.528351 },
+      { id: 'canteen-3-4', name: '学生3与4食堂', lng: 114.358256, lat: 30.527302 },
+      { id: 'dorm-3', name: '3舍', lng: 114.360245, lat: 30.528393 },
+      { id: 'dorm-4', name: '4舍', lng: 114.360224, lat: 30.528709 },
+      { id: 'dorm-5', name: '5舍', lng: 114.360185, lat: 30.528984 },
+      { id: 'dorm-6', name: '6舍', lng: 114.359295, lat: 30.527905 },
+      { id: 'dorm-7-9', name: '7-9舍', lng: 114.358924, lat: 30.526183 },
+      { id: 'dorm-10', name: '10舍', lng: 114.358137, lat: 30.526498 },
+      { id: 'dorm-11', name: '11舍', lng: 114.35823, lat: 30.527816 },
+      { id: 'dorm-12', name: '12舍', lng: 114.358183, lat: 30.528112 },
+      { id: 'dorm-13', name: '13舍', lng: 114.358266, lat: 30.528375 },
+      { id: 'dorm-14', name: '14舍', lng: 114.358205, lat: 30.528642 },
+      { id: 'dorm-17', name: '17舍', lng: 114.359155, lat: 30.528862 },
+      { id: 'dorm-18', name: '18舍', lng: 114.360084, lat: 30.529495 }
+    ];
+
+    var STORE_KEY = 'pick-places-state';
+
+    var el = {
+      key: document.getElementById('key'),
+      jscode: document.getElementById('jscode'),
+      load: document.getElementById('load'),
+      status: document.getElementById('status'),
+      map: document.getElementById('map'),
+      placeholder: document.getElementById('placeholder'),
+      place: document.getElementById('place'),
+      rows: document.getElementById('rows'),
+      copy: document.getElementById('copy'),
+      download: document.getElementById('download'),
+      reset: document.getElementById('reset')
+    };
+
+    var places = loadState();
+    var map = null;
+    var markers = {};
+    var sdkLoading = false;
+
+    function cloneDefaults() {
+      var out = [];
+      for (var i = 0; i < DEFAULT_PLACES.length; i++) {
+        var p = DEFAULT_PLACES[i];
+        out.push({ id: p.id, name: p.name, lng: p.lng, lat: p.lat });
+      }
+      return out;
+    }
+
+    function loadState() {
+      try {
+        var raw = localStorage.getItem(STORE_KEY);
+        if (!raw) { return cloneDefaults(); }
+        var saved = JSON.parse(raw);
+        if (!saved || saved.length !== DEFAULT_PLACES.length) { return cloneDefaults(); }
+        for (var i = 0; i < saved.length; i++) {
+          if (saved[i].id !== DEFAULT_PLACES[i].id) { return cloneDefaults(); }
+        }
+        return saved;
+      } catch (e) {
+        return cloneDefaults();
+      }
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(places)); } catch (e) {}
+    }
+
+    function isCalibrated(p, i) {
+      var d = DEFAULT_PLACES[i];
+      return Math.abs(p.lng - d.lng) > 1e-9 || Math.abs(p.lat - d.lat) > 1e-9;
+    }
+
+    function setStatus(text, isError) {
+      el.status.textContent = text;
+      el.status.className = isError ? 'status error' : 'status';
+    }
+
+    function renderSelect() {
+      el.place.innerHTML = '';
+      for (var i = 0; i < places.length; i++) {
+        var opt = document.createElement('option');
+        opt.value = places[i].id;
+        opt.textContent = places[i].name + '（' + places[i].id + '）';
+        el.place.appendChild(opt);
+      }
+    }
+
+    function renderTable() {
+      el.rows.innerHTML = '';
+      for (var i = 0; i < places.length; i++) {
+        var p = places[i];
+        var done = isCalibrated(p, i);
+        var tr = document.createElement('tr');
+
+        var td1 = document.createElement('td');
+        td1.textContent = p.name;
+        tr.appendChild(td1);
+
+        var td2 = document.createElement('td');
+        td2.className = 'num';
+        td2.textContent = Number(p.lng).toFixed(6);
+        tr.appendChild(td2);
+
+        var td3 = document.createElement('td');
+        td3.className = 'num';
+        td3.textContent = Number(p.lat).toFixed(6);
+        tr.appendChild(td3);
+
+        var td4 = document.createElement('td');
+        var tag = document.createElement('span');
+        tag.className = done ? 'tag done' : 'tag todo';
+        tag.textContent = done ? '已校准' : '占位';
+        td4.appendChild(tag);
+        tr.appendChild(td4);
+
+        el.rows.appendChild(tr);
+      }
+    }
+
+    function currentPlace() {
+      var id = el.place.value;
+      for (var i = 0; i < places.length; i++) {
+        if (places[i].id === id) { return places[i]; }
+      }
+      return null;
+    }
+
+    function upsertMarker(p) {
+      if (!map) { return; }
+      var pos = [Number(p.lng), Number(p.lat)];
+      if (markers[p.id]) {
+        markers[p.id].setPosition(pos);
+        return;
+      }
+      markers[p.id] = new AMap.Marker({
+        position: pos,
+        title: p.name,
+        label: { content: p.name, direction: 'top' }
+      });
+      map.add(markers[p.id]);
+    }
+
+    function renderMarkers() {
+      if (!map) { return; }
+      map.remove(markers ? Object.keys(markers).map(function (k) { return markers[k]; }) : []);
+      markers = {};
+      for (var i = 0; i < places.length; i++) {
+        if (isCalibrated(places[i], i)) { upsertMarker(places[i]); }
+      }
+    }
+
+    function handleClick(e) {
+      var p = currentPlace();
+      if (!p) { return; }
+      p.lng = Number(e.lnglat.getLng().toFixed(6));
+      p.lat = Number(e.lnglat.getLat().toFixed(6));
+      saveState();
+      renderTable();
+      upsertMarker(p);
+      setStatus('已记录「' + p.name + '」：' + p.lng + ', ' + p.lat);
+    }
+
+    function initMap() {
+      if (map) { return; }
+      el.placeholder.style.display = 'none';
+      map = new AMap.Map('map', {
+        zoom: 17,
+        center: [114.360217, 30.527509],
+        resizeEnable: true
+      });
+      map.on('click', handleClick);
+      renderMarkers();
+      setStatus('地图已加载，选地标后点击建筑入口');
+    }
+
+    function loadMap() {
+      var key = el.key.value.trim();
+      var jscode = el.jscode.value.trim();
+      if (!key) { setStatus('请先填 Key', true); return; }
+      if (sdkLoading) { return; }
+      sdkLoading = true;
+      el.load.disabled = true;
+      setStatus('正在加载地图…');
+
+      try {
+        localStorage.setItem('pick-places-key', key);
+        localStorage.setItem('pick-places-jscode', jscode);
+      } catch (e) {}
+
+      window._AMapSecurityConfig = { securityJsCode: jscode };
+
+      var script = document.createElement('script');
+      script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(key) + '&callback=__onAMapReady';
+      script.onerror = function () {
+        sdkLoading = false;
+        el.load.disabled = false;
+        setStatus('SDK 加载失败，检查网络或 Key', true);
+      };
+      script.onload = function () {
+        // 万一 callback 没触发，这里兜底
+        if (!map && window.AMap) {
+          try { initMap(); } catch (e) {}
+        }
+      };
+      document.head.appendChild(script);
+
+      setTimeout(function () {
+        if (!map) {
+          sdkLoading = false;
+          el.load.disabled = false;
+          setStatus('加载超时：检查 Key、安全密钥和网络', true);
+        }
+      }, 10000);
+    }
+
+    window.__onAMapReady = function () {
+      sdkLoading = false;
+      el.load.disabled = false;
+      try {
+        initMap();
+      } catch (e) {
+        setStatus('地图初始化失败：' + e.message, true);
+      }
+    };
+
+    function buildJSON() {
+      var out = [];
+      for (var i = 0; i < places.length; i++) {
+        out.push({
+          id: places[i].id,
+          name: places[i].name,
+          lng: Number(places[i].lng),
+          lat: Number(places[i].lat)
+        });
+      }
+      return JSON.stringify(out, null, 2);
+    }
+
+    function copyJSON() {
+      var text = buildJSON();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          setStatus('已复制，粘贴到 places.json');
+        }, function () {
+          fallbackCopy(text);
+        });
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); setStatus('已复制'); }
+      catch (e) { setStatus('复制失败，请手动下载文件', true); }
+      document.body.removeChild(ta);
+    }
+
+    function downloadJSON() {
+      var blob = new Blob([buildJSON()], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'places.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStatus('已下载 places.json');
+    }
+
+    el.load.addEventListener('click', loadMap);
+
+    el.place.addEventListener('change', function () {
+      var p = currentPlace();
+      if (p && map) { map.setCenter([Number(p.lng), Number(p.lat)]); }
+    });
+
+    el.copy.addEventListener('click', copyJSON);
+    el.download.addEventListener('click', downloadJSON);
+
+    el.reset.addEventListener('click', function () {
+      if (!confirm('恢复成初始占位坐标？已采集的会丢失。')) { return; }
+      places = cloneDefaults();
+      saveState();
+      renderTable();
+      if (map) {
+        map.remove(Object.keys(markers).map(function (k) { return markers[k]; }));
+        markers = {};
+      }
+    });
+
+    try {
+      el.key.value = localStorage.getItem('pick-places-key') || '';
+      el.jscode.value = localStorage.getItem('pick-places-jscode') || '';
+    } catch (e) {}
+
+    renderSelect();
+    renderTable();
+  })();
+  </script>
+</body>
+</html>
