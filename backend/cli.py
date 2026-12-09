@@ -2,7 +2,7 @@ import argparse
 import os
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 
 from backend.db import Base, Desk, DeskStaff, Report, User, make_engine, make_session_factory
 
@@ -12,6 +12,13 @@ def main():
     parser.add_argument("command", choices=["init-db", "seed-demo"])
     args = parser.parse_args()
     engine = make_engine()
+    inspector = inspect(engine)
+    if inspector.has_table("reports"):
+        existing = {column["name"] for column in inspector.get_columns("reports")}
+        required = {column.name for column in Report.__table__.columns}
+        missing = sorted(required - existing)
+        if missing:
+            raise SystemExit("Existing reports table is from an incompatible schema; use a new empty dev database. Missing: " + ", ".join(missing))
     Base.metadata.create_all(engine)
     if args.command == "init-db":
         print("Schema initialized")
