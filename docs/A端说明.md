@@ -44,7 +44,7 @@
 - 类别：`bottle / card / electronics / umbrella / bag / other`（服务器不校验枚举，但前端只给这六个）。
 - 地点四态：`point / area / text / unknown`，`unknown` 只有遗失可用。
 
-**字段以服务器 `/docs` 为准**：目前 `ReportIn` 没有「核验特征」字段，所以 A 端不提交它；`ReportPatch.report_status` 只接受 `"withdrawn"`，所以「我的登记」只提供「撤回」，没有「已找回」。
+**字段以服务器 `/docs` 为准**：目前 `ReportIn` 没有「核验特征」字段，所以 A 端不提交它；`ReportPatch.report_status` 目前接受 `"withdrawn"` 和 `"closed"`（后者需 B 应用补丁），所以「我的登记」同时提供「已找回」和「撤回」。
 
 ## 依赖的接口
 
@@ -54,12 +54,12 @@
 | POST | `/api/auth/email/request-code`、`/verify`、`/logout` | 登录 |
 | POST | `/api/reports` | 登记 |
 | GET | `/api/me/reports` | 我的登记 |
-| PATCH | `/api/reports/{id}` | `report_status` 目前只支持 `withdrawn` |
+| PATCH | `/api/reports/{id}` | `report_status` = `withdrawn`（撤回）/ `closed`（已找回） |
 | GET | `/api/desks` | 招领处列表 |
 | POST | `/api/reports/{id}/deposit-request`、`/cancel-deposit` | 交存与撤销 |
 | GET | `/api/map-config` | 高德 key 与代理地址 |
 
-状态枚举：`custody_status = held_by_finder / pending_deposit / at_desk / returned`；`report_status = active / withdrawn / closed`，但当前服务器只允许 PATCH 成 `withdrawn`。
+状态枚举：`custody_status = held_by_finder / pending_deposit / at_desk / returned`；`report_status = active / withdrawn / closed`，未打补丁的服务器只允许 PATCH 成 `withdrawn`。
 
 错误响应：服务器统一返回 `{"error":{"code","message"}}`（实测 401/422 均如此），页面优先展示 `message`；拿不到时按状态码给中文兜底（422 必填项、403 无权限、409 状态冲突、404 不存在）。
 
@@ -74,7 +74,7 @@ python tools\mock_api.py
 2. 点「登录」→ 填任意校园邮箱 → 发验证码 → 输 `123456`
 3. 回登记页，填物品、选类别；地图因 key 为空会自动降级为「只记得文字」
 4. 提交遗失 → 跳 `/results.html?lost_id=104`（占位页）
-5. 打开「我的登记」→ 遗失记录可「撤回」；拾物记录可「交到招领处」和「撤销交存」
+5. 打开「我的登记」→ 遗失记录可「已找回」或「撤回」；拾物记录可「交到招领处」「撤销交存」「撤回」
 
 ## 已验证
 

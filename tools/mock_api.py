@@ -36,7 +36,7 @@ with open(os.path.join(STATIC, "data", "places.json"), "r", encoding="utf-8") as
 VALID_TYPES = {"lost", "found"}
 VALID_CATEGORIES = {"bottle", "card", "electronics", "umbrella", "bag", "other"}
 VALID_PRECISION = {"point", "area", "text", "unknown"}
-VALID_REPORT_STATUS = {"withdrawn"}
+VALID_REPORT_STATUS = {"withdrawn", "closed"}
 FIXED_CODE = "123456"
 
 TIME_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00$")
@@ -380,6 +380,8 @@ class Handler(SimpleHTTPRequestHandler):
         status = data.get("report_status") or data.get("status")
         if status not in VALID_REPORT_STATUS:
             return self._send_json(422, error_payload("validation_error", "report_status 无效"))
+        if status == "closed" and item.get("type") != "lost":
+            return self._send_json(422, error_payload("validation_error", "only lost reports can be closed by owner"))
 
         item["report_status"] = status
         return self._send_json(200, item)
