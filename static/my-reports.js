@@ -54,6 +54,14 @@
     return fallback;
   }
 
+  // 遗失记录直接带编号进候选页；拾物记录进通用搜索页
+  function searchUrl(item) {
+    if (item.type === 'lost') {
+      return '/results.html?lost_id=' + item.report_id;
+    }
+    return '/results.html';
+  }
+
   function request(method, url, body) {
     var options = { method: method, headers: {} };
     if (body) {
@@ -108,7 +116,11 @@
       var card = el('div', 'report-card');
 
       var head = el('div', 'report-head');
-      head.appendChild(el('strong', '', item.item_name || CATEGORY_NAME[item.category] || '未命名物品'));
+      var titleLink = document.createElement('a');
+      titleLink.className = 'report-link';
+      titleLink.href = searchUrl(item);
+      titleLink.textContent = item.item_name || CATEGORY_NAME[item.category] || '未命名物品';
+      head.appendChild(titleLink);
       head.appendChild(el('span', 'badge ' + item.type, item.type === 'lost' ? '遗失' : '拾物'));
       card.appendChild(head);
 
@@ -126,6 +138,11 @@
       card.appendChild(el('p', 'meta', '状态：' + stateText));
 
       var actions = el('div', 'report-actions');
+
+      // 点词条或按钮跳到拾物搜索页：遗失带记录编号看候选，拾物进通用搜索
+      actions.appendChild(actionButton(item.type === 'lost' ? '查看候选' : '去搜拾物', function () {
+        window.location.href = searchUrl(item);
+      }));
 
       if (item.type === 'lost' && item.report_status === 'active') {
         actions.appendChild(actionButton('已找回', function () {
