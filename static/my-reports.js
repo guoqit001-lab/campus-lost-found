@@ -132,8 +132,13 @@
 
       var closed = item.report_status === 'closed';
       var withdrawn = withdrawnIds[item.report_id] || item.report_status === 'withdrawn';
+      var deskName = item.desk && item.desk.name ? item.desk.name : '';
       var stateText = item.type === 'found'
-        ? (CUSTODY_STATUS[item.custody_status] || item.custody_status || '拾取者保管')
+        ? (item.custody_status === 'pending_deposit' && deskName
+            ? '待交存至 ' + deskName
+            : (item.custody_status === 'at_desk' && deskName
+                ? '已交存 · ' + deskName
+                : (CUSTODY_STATUS[item.custody_status] || item.custody_status || '拾取者保管')))
         : (closed ? '已找回' : (withdrawn ? '已撤回' : '进行中'));
       card.appendChild(el('p', 'meta', '状态：' + stateText));
 
