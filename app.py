@@ -72,7 +72,8 @@ def local_time(value):
     if value is None:
         return None
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
+        # SQLite 不保存时区，写入的就是北京时间墙上时间
+        value = value.replace(tzinfo=timezone(timedelta(hours=8)))
     return value.astimezone(timezone(timedelta(hours=8))).isoformat()
 
 
@@ -107,9 +108,26 @@ def lost_view(report: Report):
             "category": report.category, "description": report.description,
             "occurred_at": local_time(report.occurred_at), "last_seen_at": local_time(report.last_seen_at),
             "noticed_missing_at": local_time(report.noticed_missing_at),
+            "report_status": report.report_status,
+            "custody_status": report.custody_status,
             "location": {"name": report.location_name, "location_precision": report.location_precision,
                          "lng": report.lng, "lat": report.lat, "radius_m": report.radius_m,
                          "location_note": report.location_note}}
+
+
+def owner_view(report: Report):
+    """「我的登记」用：两种类型统一结构，带完整地点与两个状态，不做公开投影。"""
+    return {"report_id": report.report_id, "type": report.type,
+            "item_name": report.item_name, "category": report.category,
+            "description": report.description,
+            "occurred_at": local_time(report.occurred_at),
+            "last_seen_at": local_time(report.last_seen_at),
+            "noticed_missing_at": local_time(report.noticed_missing_at),
+            "report_status": report.report_status,
+            "custody_status": report.custody_status,
+            "location": {"name": report.location_name, "location_precision": report.location_precision,
+                         "lng": report.lng, "lat": report.lat,
+                         "radius_m": report.radius_m, "location_note": report.location_note}}
 
 
 def search_found(db: Session, *, category=None, q=None, found_after=None, found_before=None,

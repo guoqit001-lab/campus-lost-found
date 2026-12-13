@@ -8,7 +8,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import get_db, lost_view, found_public, local_time
+from app import get_db, lost_view, owner_view, found_public, local_time
 from backend.auth import csrf_user, current_user, staff_at
 from backend.db import Claim, ClaimMessage, ContactShare, Deposit, Desk, DeskStaff, Notification, Report, User
 from backend.schemas import LocationIn
@@ -95,7 +95,8 @@ def claim_view(db, claim, user):
 class ReportPatch(BaseModel):
     description: str | None = Field(None, max_length=2000)
     location: LocationIn | None = None
-    report_status: Literal["withdrawn"] | None = None
+    # withdrawn = 撤回公告；closed = 失主已找回 / 事项结束
+    report_status: Literal["withdrawn", "closed"] | None = None
 
 
 @router.get("/me/reports")
@@ -103,7 +104,7 @@ def my_reports(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=1
                user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = list(db.scalars(select(Report).where(Report.owner_id == user.user_id).order_by(Report.report_id.desc())))
     selected = rows[(page - 1) * page_size:page * page_size]
-    return {"items": [lost_view(r) if r.type == "lost" else {**found_public(r), "type": "found"} for r in selected],
+    return {"items": [owner_view(r) for r in selected],
             "page": page, "page_size": page_size, "total": len(rows)}
 
 
@@ -119,6 +120,13 @@ def patch_report(report_id: int, data: ReportPatch, user: User = Depends(csrf_us
                 Claim.found_report_id == report_id, Claim.status == "approved")):
             raise HTTPException(409, "active deposit or approved claim")
         row.report_status = "withdrawn"
+    if data.report_status == "closed":
+        if row.type != "lost":
+            raise HTTPException(422, "only lost reports can be closed by owner")
+        if db.scalar(select(Claim.claim_id).where(
+                Claim.lost_report_id == report_id, Claim.status.in_({"pending_review", "needs_info", "approved"}))):
+            raise HTTPException(409, "pending claims on this report")
+        row.report_status = "closed"
     if data.description is not None:
         row.description = data.description
     if data.location:
