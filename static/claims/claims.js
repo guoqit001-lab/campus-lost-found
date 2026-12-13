@@ -194,6 +194,14 @@ function renderClaim(claim) {
       + ' · ' + (claim.handover.received ? '失主已确认收到' : '失主待确认收到'), 'record-meta'));
   }
   appendDesk(detail, claim.pickup_desk);
+  if (!claim.pickup_desk && claim.custody_status === 'pending_deposit') {
+    const reportId = positiveId(claim.found_report_id);
+    if (reportId) api('/found-reports/' + reportId).then(record => {
+      if (currentClaim === claim && record.deposit_desk) {
+        detail.append(node('p', '待交存至 · ' + (record.deposit_desk.name || '招领处') + '（尚未接收）', 'record-meta'));
+      }
+    }).catch(() => { /* 读不到公开详情时保持原有展示。 */ });
+  }
   if (!claim.pickup_desk && claim.custody_status === 'at_desk') {
     const reportId = positiveId(claim.found_report_id);
     if (reportId) api('/found-reports/' + reportId).then(record => {
