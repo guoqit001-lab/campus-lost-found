@@ -100,6 +100,9 @@ function foundSummary(container, record, heading) {
   if (Number.isFinite(record.distance_m)) place.push('约 ' + record.distance_m + ' 米');
   container.append(node('p', place.join(' · '), 'record-meta'));
   if (record.custody_status === 'at_desk') appendDesk(container, record.pickup_desk);
+  if (record.custody_status === 'pending_deposit' && record.deposit_desk) {
+    container.append(node('p', '待交存至 · ' + (record.deposit_desk.name || '招领处') + '（尚未接收，等确认后再前往）', 'record-meta'));
+  }
 }
 
 function selectCard(record) {

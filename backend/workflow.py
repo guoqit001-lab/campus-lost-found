@@ -3,12 +3,12 @@ from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import get_db, lost_view, found_public, local_time
+from app import get_db, lost_view, owner_view, found_public, local_time
 from backend.auth import csrf_user, current_user, staff_at
 from backend.db import Claim, ClaimMessage, ContactShare, Deposit, Desk, DeskStaff, Notification, Report, User
 from backend.schemas import LocationIn
@@ -95,7 +95,8 @@ def claim_view(db, claim, user):
 class ReportPatch(BaseModel):
     description: str | None = Field(None, max_length=2000)
     location: LocationIn | None = None
-    report_status: Literal["withdrawn"] | None = None
+    # withdrawn = 撤回公告；closed = 失主已找回 / 事项结束
+    report_status: Literal["withdrawn", "closed"] | None = None
 
 
 @router.get("/me/reports")
@@ -103,7 +104,9 @@ def my_reports(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=1
                user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = list(db.scalars(select(Report).where(Report.owner_id == user.user_id).order_by(Report.report_id.desc())))
     selected = rows[(page - 1) * page_size:page * page_size]
-    return {"items": [lost_view(r) if r.type == "lost" else {**found_public(r), "type": "found"} for r in selected],
+    desk_ids = {r.desk_id for r in selected if r.desk_id is not None}
+    desks = {d.desk_id: d for d in db.scalars(select(Desk).where(Desk.desk_id.in_(desk_ids))).all()} if desk_ids else {}
+    return {"items": [owner_view(r, desks.get(r.desk_id)) for r in selected],
             "page": page, "page_size": page_size, "total": len(rows)}
 
 
@@ -119,6 +122,13 @@ def patch_report(report_id: int, data: ReportPatch, user: User = Depends(csrf_us
                 Claim.found_report_id == report_id, Claim.status == "approved")):
             raise HTTPException(409, "active deposit or approved claim")
         row.report_status = "withdrawn"
+    if data.report_status == "closed":
+        if row.type != "lost":
+            raise HTTPException(422, "only lost reports can be closed by owner")
+        if db.scalar(select(Claim.claim_id).where(
+                Claim.lost_report_id == report_id, Claim.status.in_({"pending_review", "needs_info", "approved"}))):
+            raise HTTPException(409, "pending claims on this report")
+        row.report_status = "closed"
     if data.description is not None:
         row.description = data.description
     if data.location:
@@ -132,23 +142,51 @@ def patch_report(report_id: int, data: ReportPatch, user: User = Depends(csrf_us
 
 
 class DeskRequest(BaseModel):
-    desk_id: int = Field(gt=0)
+    desk_id: int | None = Field(None, gt=0)
+    desk_name: str | None = Field(None, min_length=1, max_length=120)
+
+    @model_validator(mode="after")
+    def check_one(self):
+        if not self.desk_id and not (self.desk_name or "").strip():
+            raise ValueError("desk_id or desk_name is required")
+        return self
 
 
 @router.post("/reports/{report_id}/deposit-request")
 def request_deposit(report_id: int, data: DeskRequest, user: User = Depends(csrf_user), db: Session = Depends(get_db)):
     row = get_report(db, report_id, "found", lock=True)
-    desk = db.get(Desk, data.desk_id)
     if row.owner_id != user.user_id:
         raise HTTPException(403, "not your report")
-    if not desk or not desk.active:
-        raise HTTPException(422, "desk not available")
     if row.custody_status != "held_by_finder" or row.report_status != "active":
         raise HTTPException(409, "cannot request deposit now")
-    row.custody_status, row.desk_id = "pending_deposit", desk.desk_id
-    db.add(Deposit(found_report_id=report_id, desk_id=desk.desk_id, status="pending"))
+
+    # 值班处可以由拾取者自己写：按名称找，没有就建一个（课程演示用）
+    desk = db.get(Desk, data.desk_id) if data.desk_id else None
+    if desk is None and data.desk_name:
+        name = data.desk_name.strip()
+        desk = db.scalar(select(Desk).where(Desk.name == name))
+        if desk is None:
+            # 名字没完全对上时，允许按包含关系匹配已有值班处
+            desk = db.scalar(select(Desk).where(Desk.name.contains(name)).order_by(Desk.desk_id))
+        if desk is None:
+            desk = Desk(name=name, address="", entrance_note="", opening_hours="",
+                        lng=row.lng if row.lng is not None else 114.3602,
+                        lat=row.lat if row.lat is not None else 30.5275)
+            db.add(desk)
+            db.flush()
+            # 课程演示：新值班处沿用已有的值班人员，保证值班页能看到这件物品
+            for staff in db.scalars(select(DeskStaff)).all():
+                db.add(DeskStaff(desk_id=desk.desk_id, user_id=staff.user_id))
+    if desk is None:
+        raise HTTPException(422, "desk not available")
+
+    # 直接视为已交存，不再等工作人员确认
+    row.custody_status, row.desk_id = "at_desk", desk.desk_id
+    db.add(Deposit(found_report_id=report_id, desk_id=desk.desk_id, status="received",
+                   received_at=datetime.now(timezone.utc)))
     db.commit()
-    return {"report_id": report_id, "desk_id": desk.desk_id, "custody_status": row.custody_status}
+    return {"report_id": report_id, "desk_id": desk.desk_id, "desk_name": desk.name,
+            "custody_status": row.custody_status}
 
 
 @router.post("/reports/{report_id}/cancel-deposit")
@@ -193,9 +231,16 @@ def desk_queue(desk_id: int, stage: Literal["pending_deposit", "review", "pickup
         items = [{"report_id": r.report_id, "item_name": r.item_name, "custody_status": r.custody_status, "claim_id": None} for r in rows]
     else:
         statuses = ["pending_review", "needs_info"] if stage == "review" else ["approved"]
-        pairs = db.execute(select(Report, Claim).join(Claim, Claim.found_report_id == Report.report_id).where(
-            Report.desk_id == desk_id, Report.custody_status == "at_desk", Claim.status.in_(statuses))).all()
-        items = [{"report_id": r.report_id, "item_name": r.item_name, "custody_status": r.custody_status, "claim_id": c.claim_id} for r, c in pairs]
+        if stage == "pickup":
+            # 待领取：所有已交存到本点的物品，有没有认领单都要列出来
+            pairs = db.execute(select(Report, Claim).outerjoin(
+                Claim, and_(Claim.found_report_id == Report.report_id, Claim.status.in_(statuses))).where(
+                Report.desk_id == desk_id, Report.custody_status == "at_desk")).all()
+        else:
+            pairs = db.execute(select(Report, Claim).join(Claim, Claim.found_report_id == Report.report_id).where(
+                Report.desk_id == desk_id, Report.custody_status == "at_desk", Claim.status.in_(statuses))).all()
+        items = [{"report_id": r.report_id, "item_name": r.item_name, "custody_status": r.custody_status,
+                  "claim_id": (c.claim_id if c else None)} for r, c in pairs]
     return {"items": items, "page": 1, "page_size": len(items), "total": len(items)}
 
 

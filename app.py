@@ -72,7 +72,8 @@ def local_time(value):
     if value is None:
         return None
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
+        # SQLite 不保存时区，写入的就是北京时间墙上时间
+        value = value.replace(tzinfo=timezone(timedelta(hours=8)))
     return value.astimezone(timezone(timedelta(hours=8))).isoformat()
 
 
@@ -99,6 +100,8 @@ def found_public(report: Report, desk=None, distance=None):
             "occurred_at": local_time(report.occurred_at), "custody_status": report.custody_status,
             "public_location": public_location(report),
             "pickup_desk": desk_public(desk) if report.custody_status == "at_desk" else None,
+            # 已申请交存但工作人员还没接收：给认领人一个预期地点，标注“尚未接收”
+            "deposit_desk": desk_public(desk) if report.custody_status == "pending_deposit" else None,
             "distance_m": round(distance) if distance is not None else None}
 
 
@@ -107,9 +110,27 @@ def lost_view(report: Report):
             "category": report.category, "description": report.description,
             "occurred_at": local_time(report.occurred_at), "last_seen_at": local_time(report.last_seen_at),
             "noticed_missing_at": local_time(report.noticed_missing_at),
+            "report_status": report.report_status,
+            "custody_status": report.custody_status,
             "location": {"name": report.location_name, "location_precision": report.location_precision,
                          "lng": report.lng, "lat": report.lat, "radius_m": report.radius_m,
                          "location_note": report.location_note}}
+
+
+def owner_view(report: Report, desk=None):
+    """「我的登记」用：两种类型统一结构，带完整地点与两个状态，不做公开投影。"""
+    return {"report_id": report.report_id, "type": report.type,
+            "item_name": report.item_name, "category": report.category,
+            "description": report.description,
+            "occurred_at": local_time(report.occurred_at),
+            "last_seen_at": local_time(report.last_seen_at),
+            "noticed_missing_at": local_time(report.noticed_missing_at),
+            "report_status": report.report_status,
+            "custody_status": report.custody_status,
+            "desk": desk_public(desk),
+            "location": {"name": report.location_name, "location_precision": report.location_precision,
+                         "lng": report.lng, "lat": report.lat,
+                         "radius_m": report.radius_m, "location_note": report.location_note}}
 
 
 def search_found(db: Session, *, category=None, q=None, found_after=None, found_before=None,

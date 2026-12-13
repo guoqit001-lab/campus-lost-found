@@ -75,7 +75,7 @@
           var demoCode = result.data && result.data.demo_code;
           if (demoCode) {
             codeInput.value = demoCode;
-            showStatus('演示模式：验证码已自动填入。', 'success');
+            showStatus('演示模式：验证码 ' + demoCode + ' 已自动填入。', 'success');
           } else {
             showStatus('验证码已发送，请查收邮件。', 'success');
           }
@@ -86,7 +86,14 @@
           showStatus('请求太频繁，请稍后再试。', 'error');
         } else {
           sendBtn.disabled = false;
-          showStatus(errorText(result.data, '发送失败，请稍后重试。'), 'error');
+          var msg = errorText(result.data, '');
+          if (msg.indexOf('domain') >= 0) {
+            showStatus('该邮箱域名不在允许范围内，请使用学校指定的邮箱。', 'error');
+          } else if (result.status === 422) {
+            showStatus('邮箱格式或域名不被接受，请检查后重试。', 'error');
+          } else {
+            showStatus(msg || '发送失败，请稍后重试。', 'error');
+          }
         }
       })
       .catch(function () {

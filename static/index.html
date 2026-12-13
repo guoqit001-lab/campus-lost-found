@@ -134,14 +134,12 @@
             <label class="chip"><input type="radio" name="custody" value="self" checked><span>我先保管，等失主联系</span></label>
             <label class="chip"><input type="radio" name="custody" value="desk"><span>交到值班处</span></label>
           </div>
-          <p class="hint">点对点交接：失主认领后你们自己约时间地点。交到值班处：由工作人员接收后统一核验领取。</p>
+          <p class="hint">点对点交接：失主认领后你们自己约时间地点。交到值班处：填写值班处名称，物品直接进入该值班处的待领取列表。</p>
 
           <div class="field hidden" id="desk-field" style="margin-top:12px">
-            <label class="label" for="desk_select">选择值班处</label>
-            <select id="desk_select">
-              <option value="">加载中…</option>
-            </select>
-            <p class="hint">提交后会生成一条「待交存」记录，值班人员收到实物并确认后才算入库。</p>
+            <label class="label" for="desk_name">交到哪个值班处 <span class="req">*</span></label>
+            <input type="text" id="desk_name" maxlength="40" placeholder="例如：保卫处值班室（东门）">
+            <p class="hint">自己填写值班处名称，提交后物品会出现在该值班处的待领取列表里。</p>
           </div>
         </section>
 
