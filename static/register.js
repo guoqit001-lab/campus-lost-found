@@ -28,6 +28,9 @@
   var radiusField = document.getElementById('radius-field');
   var nameField = document.getElementById('name-field');
   var textField = document.getElementById('text-field');
+  var custodyCard = document.getElementById('custody-card');
+  var deskField = document.getElementById('desk-field');
+  var deskSelect = document.getElementById('desk_select');
   var unknownHint = document.getElementById('unknown-hint');
   var timeLost = document.getElementById('time-lost');
   var timeFound = document.getElementById('time-found');
@@ -133,7 +136,12 @@
     }
 
     submitBtn.textContent = type === 'lost' ? '提交遗失登记' : '提交拾物登记';
-    hideStatus();
+
+    // 保管方式只对拾物有意义
+    custodyCard.className = type === 'found' ? 'card' : 'card hidden';
+    if (type === 'found') {
+      loadDesks();
+    }
   }
 
   function setMode(mode) {
@@ -316,6 +324,11 @@
       locationNote.focus();
       return false;
     }
+    if (currentType === 'found' && selectedCustody() === 'desk' && !deskSelect.value) {
+      showStatus('请选择要交到的值班处，或改成「我先保管」。', 'error');
+      deskSelect.focus();
+      return false;
+    }
     return true;
   }
 
@@ -345,21 +358,96 @@
     submitBtn.textContent = busy ? '提交中…' : (currentType === 'lost' ? '提交遗失登记' : '提交拾物登记');
   }
 
-  function handleSuccess(reportId) {
-    if (currentType === 'lost') {
-      window.location.href = '/results.html?lost_id=' + reportId;
-      return;
-    }
-    showStatus('拾物登记成功，编号 ' + reportId + '。可在「我的登记」里查看或交到招领处。', 'success');
+  function selectedCustody() {
+    var checked = form.querySelector('input[name="custody"]:checked');
+    return checked ? checked.value : 'self';
+  }
+
+  function updateDeskField() {
+    deskField.className = selectedCustody() === 'desk' ? 'field' : 'field hidden';
+  }
+
+  var desksLoaded = false;
+
+  function loadDesks() {
+    if (desksLoaded) { return; }
+    desksLoaded = true;
+    fetch(API_BASE + '/api/desks')
+      .then(function (res) {
+        if (!res.ok) { throw new Error('HTTP ' + res.status); }
+        return res.json();
+      })
+      .then(function (data) {
+        var list = (data && data.items) || [];
+        deskSelect.innerHTML = '';
+        if (!list.length) {
+          var none = document.createElement('option');
+          none.value = '';
+          none.textContent = '暂无可用值班处';
+          deskSelect.appendChild(none);
+          return;
+        }
+        for (var i = 0; i < list.length; i++) {
+          var opt = document.createElement('option');
+          opt.value = list[i].desk_id;
+          opt.textContent = list[i].name + (list[i].opening_hours ? '（' + list[i].opening_hours + '）' : '');
+          deskSelect.appendChild(opt);
+        }
+      })
+      .catch(function () {
+        desksLoaded = false;
+        deskSelect.innerHTML = '';
+        var failed = document.createElement('option');
+        failed.value = '';
+        failed.textContent = '值班处加载失败，可先用「我先保管」';
+        deskSelect.appendChild(failed);
+      });
+  }
+
+  function resetAfterFound() {
     form.reset();
     coords = null;
     if (marker) { marker.setMap(null); marker = null; }
     if (circle) { circle.setMap(null); circle = null; }
     setType('found');
+    updateDeskField();
+  }
+
+  function submitDeposit(reportId, deskId, savedName) {
+    return fetch(API_BASE + '/api/reports/' + reportId + '/deposit-request', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': CSRF
+      },
+      body: JSON.stringify({ desk_id: deskId })
+    })
+      .then(function (res) {
+        return res.text().then(function (text) {
+          var data = null;
+          try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+          return { ok: res.ok, status: res.status, data: data };
+        });
+      })
+      .then(function (result) {
+        if (result.ok) {
+          showStatus('提交成功：' + savedName + '（编号 ' + reportId + '），已申请交存，等待值班人员确认接收。', 'success');
+        } else {
+          showStatus('拾物已登记（编号 ' + reportId + '），但交存申请没提交成功，请到「我的登记」里重试。', 'warn');
+        }
+      })
+      .catch(function () {
+        showStatus('拾物已登记（编号 ' + reportId + '），但交存申请没提交成功，请到「我的登记」里重试。', 'warn');
+      });
   }
 
   function submitReport(payload) {
     setBusy(true);
+
+    var savedName = itemName.value.trim() || '拾物记录';
+    var wantDesk = selectedCustody() === 'desk';
+    var deskId = wantDesk ? parseInt(deskSelect.value, 10) : 0;
+
     fetch(API_BASE + '/api/reports', {
       method: 'POST',
       headers: {
@@ -377,7 +465,16 @@
       })
       .then(function (result) {
         if (result.ok && result.data && result.data.report_id) {
-          handleSuccess(result.data.report_id);
+          var id = result.data.report_id;
+          if (currentType === 'lost') {
+            window.location.href = '/results.html?lost_id=' + id;
+            return;
+          }
+          resetAfterFound();
+          if (wantDesk && deskId) {
+            return submitDeposit(id, deskId, savedName);
+          }
+          showStatus('提交成功：' + savedName + '（编号 ' + id + '）。可在「我的登记」里查看或交到值班处。', 'success');
         } else if (result.status === 401) {
           window.location.href = '/login.html?next=' + encodeURIComponent(location.pathname);
         } else {
@@ -401,6 +498,7 @@
 
   for (var i = 0; i < tabs.length; i++) {
     tabs[i].addEventListener('click', function () {
+      hideStatus();
       setType(this.getAttribute('data-type'));
     });
   }
@@ -416,10 +514,16 @@
     radiusInputs[k].addEventListener('change', drawOverlay);
   }
 
+  var custodyInputs = document.querySelectorAll('input[name="custody"]');
+  for (var ci = 0; ci < custodyInputs.length; ci++) {
+    custodyInputs[ci].addEventListener('change', updateDeskField);
+  }
+
   /* ---------- 启动 ---------- */
 
   setType('lost');
   setMode('point');
+  updateDeskField();
   if (occurredAt) { occurredAt.value = beijingNowValue(); }
   bootAuth();
   bootMap();

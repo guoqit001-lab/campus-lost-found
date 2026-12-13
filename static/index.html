@@ -127,6 +127,24 @@
           <p class="hint hidden" id="unknown-hint">不知道在哪丢的也能登记，系统会按物品和时间帮你找。</p>
         </section>
 
+        <section class="card hidden" id="custody-card">
+          <h2>保管方式</h2>
+
+          <div class="chips" role="radiogroup" aria-label="保管方式">
+            <label class="chip"><input type="radio" name="custody" value="self" checked><span>我先保管，等失主联系</span></label>
+            <label class="chip"><input type="radio" name="custody" value="desk"><span>交到值班处</span></label>
+          </div>
+          <p class="hint">点对点交接：失主认领后你们自己约时间地点。交到值班处：由工作人员接收后统一核验领取。</p>
+
+          <div class="field hidden" id="desk-field" style="margin-top:12px">
+            <label class="label" for="desk_select">选择值班处</label>
+            <select id="desk_select">
+              <option value="">加载中…</option>
+            </select>
+            <p class="hint">提交后会生成一条「待交存」记录，值班人员收到实物并确认后才算入库。</p>
+          </div>
+        </section>
+
         <div class="submit-bar">
           <p id="status" class="status" role="status" aria-live="polite"></p>
           <button type="submit" id="submit-btn" class="submit">提交遗失登记</button>
