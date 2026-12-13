@@ -7,6 +7,7 @@
   var listBox = document.getElementById('list');
   var summary = document.getElementById('summary');
   var CSRF = '';
+  var withdrawnIds = {};
 
   var CATEGORY_NAME = {
     bottle: '水杯', card: '证件', electronics: '电子产品',
@@ -40,12 +41,12 @@
   }
 
   function placeText(item) {
-    var loc = item.public_location;
+    // 遗失记录返回 location，拾物记录返回 public_location（已做公开投影）
+    var loc = item.location || item.public_location;
     if (!loc) { return '地点未知'; }
-    if (loc.label) { return loc.label; }
-    if (loc.location_precision === 'text') { return loc.location_note || '文字地点'; }
     if (loc.location_precision === 'unknown') { return '地点未知'; }
-    return '未命名地点';
+    if (loc.location_precision === 'text') { return loc.location_note || loc.name || '文字地点'; }
+    return loc.name || loc.label || '未命名地点';
   }
 
   function errorText(data, fallback) {
@@ -117,20 +118,23 @@
         placeText(item)
       ].filter(Boolean).join(' · ')));
 
+      var withdrawn = withdrawnIds[item.report_id] || item.report_status === 'withdrawn';
       var stateText = item.type === 'found'
-        ? (CUSTODY_STATUS[item.custody_status] || item.custody_status || '')
-        : (REPORT_STATUS[item.report_status] || item.report_status || '');
+        ? (CUSTODY_STATUS[item.custody_status] || item.custody_status || '拾取者保管')
+        : (withdrawn ? '已撤回' : (REPORT_STATUS[item.report_status] || '已发布'));
       card.appendChild(el('p', 'meta', '状态：' + stateText));
 
       var actions = el('div', 'report-actions');
 
-      if (item.report_status === 'active' && item.custody_status !== 'at_desk') {
+      var canWithdraw = !withdrawn && item.custody_status !== 'at_desk'
+        && (item.type === 'lost' || item.custody_status === 'held_by_finder');
+      if (canWithdraw) {
         actions.appendChild(actionButton('撤回', function () {
           patchReport(item.report_id);
         }, true));
       }
 
-      if (item.type === 'found' && item.custody_status === 'held_by_finder' && item.report_status === 'active') {
+      if (item.type === 'found' && item.custody_status === 'held_by_finder' && !withdrawn) {
         actions.appendChild(actionButton('交到招领处', function () {
           openDeskPicker(card, item.report_id);
         }));
@@ -159,7 +163,11 @@
     if (!window.confirm('确认撤回这条登记？')) { return; }
 
     request('PATCH', '/api/reports/' + id, { report_status: 'withdrawn' })
-      .then(load)
+      .then(function () {
+        // 后端列表暂不返回 report_status，这里先本地记住，避免按钮再次出现
+        withdrawnIds[id] = true;
+        load();
+      })
       .catch(function (err) {
         if (err.status === 401) { goLogin(); return; }
         window.alert(errorText(err.data, statusMessage(err.status)));
