@@ -61,7 +61,7 @@
 
 状态枚举：`custody_status = held_by_finder / pending_deposit / at_desk / returned`；`report_status = active / withdrawn / closed`，但当前服务器只允许 PATCH 成 `withdrawn`。
 
-错误响应：服务器现在返回**空 body**，所以页面按状态码给中文提示（422 必填项、403 无权限、409 状态冲突、404 不存在）；一旦 B 补上 `{"error":{"code","message"}}`，会自动优先显示 `message`。
+错误响应：服务器统一返回 `{"error":{"code","message"}}`（实测 401/422 均如此），页面优先展示 `message`；拿不到时按状态码给中文兜底（422 必填项、403 无权限、409 状态冲突、404 不存在）。
 
 ## 本地验收
 

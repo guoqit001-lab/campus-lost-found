@@ -72,9 +72,18 @@
     post('/api/auth/email/request-code', { email: email })
       .then(function (result) {
         if (result.ok) {
-          showStatus('验证码已发送。测试环境固定为 123456。', 'success');
+          var demoCode = result.data && result.data.demo_code;
+          if (demoCode) {
+            codeInput.value = demoCode;
+            showStatus('演示模式：验证码已自动填入。', 'success');
+          } else {
+            showStatus('验证码已发送，请查收邮件。', 'success');
+          }
           startCountdown();
           codeInput.focus();
+        } else if (result.status === 429) {
+          sendBtn.disabled = false;
+          showStatus('请求太频繁，请稍后再试。', 'error');
         } else {
           sendBtn.disabled = false;
           showStatus(errorText(result.data, '发送失败，请稍后重试。'), 'error');
