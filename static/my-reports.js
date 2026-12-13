@@ -200,6 +200,11 @@
           window.alert('后端暂未支持「已找回」，需要 B 应用补丁；可先用「撤回」。');
           return;
         }
+        if (err.status === 409) {
+          window.alert(errorText(err.data, statusMessage(err.status)));
+          load();
+          return;
+        }
         window.alert(errorText(err.data, statusMessage(err.status)));
       });
   }
