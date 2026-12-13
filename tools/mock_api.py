@@ -203,7 +203,7 @@ class Handler(SimpleHTTPRequestHandler):
             if "@" not in email:
                 return self._send_json(422, error_payload("validation_error", "邮箱格式不正确"))
             print("  发送验证码到 %s：%s" % (email, FIXED_CODE))
-            return self._send_json(200, {"sent": True})
+            return self._send_json(200, {"message": "code sent", "demo_code": FIXED_CODE})
 
         if path == "/api/auth/email/verify":
             data = self._read_json() or {}
