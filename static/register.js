@@ -133,7 +133,6 @@
     }
 
     submitBtn.textContent = type === 'lost' ? '提交遗失登记' : '提交拾物登记';
-    hideStatus();
   }
 
   function setMode(mode) {
@@ -350,12 +349,14 @@
       window.location.href = '/results.html?lost_id=' + reportId;
       return;
     }
-    showStatus('拾物登记成功，编号 ' + reportId + '。可在「我的登记」里查看或交到招领处。', 'success');
+
+    var savedName = itemName.value.trim();
     form.reset();
     coords = null;
     if (marker) { marker.setMap(null); marker = null; }
     if (circle) { circle.setMap(null); circle = null; }
     setType('found');
+    showStatus('提交成功：' + (savedName || '拾物记录') + '（编号 ' + reportId + '）。可在「我的登记」里查看或交到招领处。', 'success');
   }
 
   function submitReport(payload) {
@@ -401,6 +402,7 @@
 
   for (var i = 0; i < tabs.length; i++) {
     tabs[i].addEventListener('click', function () {
+      hideStatus();
       setType(this.getAttribute('data-type'));
     });
   }
