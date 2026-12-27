@@ -240,6 +240,11 @@
       drawOverlay();
       mapHint.textContent = '已选点：' + coords.lng + ', ' + coords.lat + '（可以再点一次调整）';
     });
+
+    // 地图就绪后，清掉启动时“地图还没加载好”的提示
+    if (statusBox.textContent.indexOf('地图还没加载好') >= 0) {
+      hideStatus();
+    }
   }
 
   function noMapMode(reason) {
