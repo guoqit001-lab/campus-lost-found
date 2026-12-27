@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的认领 | 校园失物招领</title>
+  <link rel="stylesheet" href="/results/site.css">
+  <script type="module" src="/claims/claims.js"></script>
+</head>
+<body>
+  <header class="site-header"><nav class="shell nav" aria-label="主导航">
+    <a class="brand" href="/">校园失物招领</a>
+    <a href="/results.html">搜索拾物</a>
+    <a href="/claims/index.html" aria-current="page">我的认领</a>
+    <a href="/desk/index.html">值班处理</a>
+  </nav></header>
+  <main class="shell">
+    <h1 id="page-title">我的认领</h1>
+    <p id="page-status" class="notice" role="status">正在读取账号…</p>
+    <div id="claim-list-view" class="stack" hidden>
+      <section class="panel" aria-labelledby="claims-title">
+        <h2 id="claims-title">认领单</h2>
+        <p id="list-status" class="inline-status" role="status" hidden></p>
+        <ul id="claim-list" class="records"></ul>
+        <div id="claim-pages" class="pager" aria-label="认领分页"></div>
+      </section>
+      <section class="panel" aria-labelledby="notifications-title">
+        <h2 id="notifications-title">通知</h2>
+        <p id="notifications-status" class="inline-status" role="status" hidden></p>
+        <ul id="notifications-list" class="records"></ul>
+        <div id="notifications-pages" class="pager" aria-label="通知分页"></div>
+      </section>
+    </div>
+    <div id="claim-view" class="stack" hidden>
+      <div class="actions"><a href="/claims/index.html">返回我的认领</a><a href="/desk/index.html" id="desk-return" hidden>返回值班处理</a></div>
+      <section class="panel stack" aria-labelledby="claim-title">
+        <h2 id="claim-title">认领详情</h2>
+        <div id="claim-detail" class="stack"></div>
+        <p id="action-status" role="status" class="inline-status" hidden></p>
+      </section>
+      <section class="panel stack" id="message-panel" aria-labelledby="messages-title">
+        <div class="section-header"><h2 id="messages-title">站内消息</h2><button type="button" class="secondary" id="refresh-messages">刷新消息</button></div>
+        <ul id="messages" class="records"></ul>
+        <div id="message-pages" class="pager" aria-label="消息分页"></div>
+        <form id="message-form" class="stack" hidden>
+          <label>消息内容<textarea id="message-text" rows="2" maxlength="2000" required></textarea></label>
+          <div class="actions"><button type="submit">发送消息</button></div>
+        </form>
+        <p id="message-status" class="inline-status" role="status" hidden></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
