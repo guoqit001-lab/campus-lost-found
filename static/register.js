@@ -31,6 +31,15 @@
   var custodyCard = document.getElementById('custody-card');
   var deskField = document.getElementById('desk-field');
   var deskNameInput = document.getElementById('desk_name');
+  var photoField = document.getElementById('photo-field');
+  var photoInput = document.getElementById('photo');
+  var photoPreview = document.getElementById('photo-preview');
+  var photoPreviewImg = document.getElementById('photo-preview-img');
+  var photoRemoveBtn = document.getElementById('photo-remove');
+  var photoRetryBox = document.getElementById('photo-retry');
+  var retryPhotoBtn = document.getElementById('retry-photo');
+  var skipPhotoBtn = document.getElementById('skip-photo');
+  var pendingUpload = null;
   var unknownHint = document.getElementById('unknown-hint');
   var timeLost = document.getElementById('time-lost');
   var timeFound = document.getElementById('time-found');
@@ -139,6 +148,7 @@
 
     // 保管方式只对拾物有意义
     custodyCard.className = type === 'found' ? 'card' : 'card hidden';
+    photoField.className = type === 'found' ? 'field' : 'field hidden';
   }
 
   function setMode(mode) {
@@ -369,6 +379,9 @@
     coords = null;
     if (marker) { marker.setMap(null); marker = null; }
     if (circle) { circle.setMap(null); circle = null; }
+    photoPreview.className = 'photo-preview hidden';
+    photoRetryBox.className = 'photo-retry hidden';
+    pendingUpload = null;
     setType('found');
     updateDeskField();
   }
@@ -401,12 +414,50 @@
       });
   }
 
+  function afterPhoto(reportId, savedName, wantDesk, deskName) {
+    if (wantDesk && deskName) {
+      return submitDeposit(reportId, deskName, savedName);
+    }
+    showStatus('提交成功：' + savedName + '（编号 ' + reportId + '）。可在「我的登记」里查看或交到值班处。', 'success');
+    return Promise.resolve();
+  }
+
+  function uploadPhoto(reportId, file) {
+    var fd = new FormData();
+    fd.append('file', file);
+    return fetch(API_BASE + '/api/reports/' + reportId + '/photo', {
+      method: 'PUT',
+      headers: { 'X-CSRF-Token': CSRF },
+      body: fd
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+        return { ok: res.ok, status: res.status, data: data };
+      });
+    });
+  }
+
+  function photoFailText(res) {
+    if (!res) { return '网络异常'; }
+    if (res.status === 413) { return '照片太大，超过 5MB'; }
+    if (res.status === 415) { return '不支持该图片格式'; }
+    return '服务异常（HTTP ' + res.status + '）';
+  }
+
+  function photoFailed(reportId, savedName, wantDesk, deskName, file, res) {
+    pendingUpload = { reportId: reportId, savedName: savedName, wantDesk: wantDesk, deskName: deskName, file: file };
+    showStatus('拾物已登记（编号 ' + reportId + '），但照片上传失败：' + photoFailText(res) + '。可以重试，或跳过照片。', 'warn');
+    photoRetryBox.className = 'photo-retry';
+  }
+
   function submitReport(payload) {
     setBusy(true);
 
     var savedName = itemName.value.trim() || '拾物记录';
     var wantDesk = selectedCustody() === 'desk';
     var deskName = wantDesk ? deskNameInput.value.trim() : '';
+    var photoFile = (currentType === 'found' && photoInput.files && photoInput.files[0]) ? photoInput.files[0] : null;
 
     fetch(API_BASE + '/api/reports', {
       method: 'POST',
@@ -431,10 +482,15 @@
             return;
           }
           resetAfterFound();
-          if (wantDesk && deskName) {
-            return submitDeposit(id, deskName, savedName);
+          if (photoFile) {
+            return uploadPhoto(id, photoFile).then(function (res) {
+              if (res.ok) { return afterPhoto(id, savedName, wantDesk, deskName); }
+              return photoFailed(id, savedName, wantDesk, deskName, photoFile, res);
+            }).catch(function () {
+              return photoFailed(id, savedName, wantDesk, deskName, photoFile, null);
+            });
           }
-          showStatus('提交成功：' + savedName + '（编号 ' + id + '）。可在「我的登记」里查看或交到值班处。', 'success');
+          return afterPhoto(id, savedName, wantDesk, deskName);
         } else if (result.status === 401) {
           window.location.href = '/login.html?next=' + encodeURIComponent(location.pathname);
         } else {
@@ -478,6 +534,50 @@
   for (var ci = 0; ci < custodyInputs.length; ci++) {
     custodyInputs[ci].addEventListener('change', updateDeskField);
   }
+
+  photoInput.addEventListener('change', function () {
+    var file = photoInput.files && photoInput.files[0];
+    if (!file) {
+      photoPreview.className = 'photo-preview hidden';
+      return;
+    }
+    photoPreviewImg.src = URL.createObjectURL(file);
+    photoPreview.className = 'photo-preview';
+  });
+
+  photoRemoveBtn.addEventListener('click', function () {
+    photoInput.value = '';
+    photoPreviewImg.src = '';
+    photoPreview.className = 'photo-preview hidden';
+  });
+
+  retryPhotoBtn.addEventListener('click', function () {
+    if (!pendingUpload) { return; }
+    var p = pendingUpload;
+    retryPhotoBtn.disabled = true;
+    uploadPhoto(p.reportId, p.file).then(function (res) {
+      retryPhotoBtn.disabled = false;
+      if (!res.ok) {
+        showStatus('照片重试仍失败：' + photoFailText(res) + '。可跳过照片或稍后到「我的登记」补传。', 'warn');
+        return;
+      }
+      pendingUpload = null;
+      photoRetryBox.className = 'photo-retry hidden';
+      showStatus('照片上传成功。', 'success');
+      afterPhoto(p.reportId, p.savedName, p.wantDesk, p.deskName);
+    }).catch(function () {
+      retryPhotoBtn.disabled = false;
+      showStatus('照片重试失败：网络异常，可跳过照片。', 'warn');
+    });
+  });
+
+  skipPhotoBtn.addEventListener('click', function () {
+    if (!pendingUpload) { return; }
+    var p = pendingUpload;
+    pendingUpload = null;
+    photoRetryBox.className = 'photo-retry hidden';
+    afterPhoto(p.reportId, p.savedName, p.wantDesk, p.deskName);
+  });
 
   /* ---------- 启动 ---------- */
 
