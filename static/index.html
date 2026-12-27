@@ -55,9 +55,19 @@
           </div>
 
           <div class="field">
-            <label class="label" for="description">公开描述</label>
+            <label class="label" for="description">公开描述（选填）</label>
             <textarea id="description" rows="2" maxlength="200" placeholder="会展示在公开列表里，不要写证件号、手机号"></textarea>
             <p class="hint">别人能看到的特征，写颜色、款式、大致外观即可。</p>
+          </div>
+
+          <div class="field hidden" id="photo-field">
+            <label class="label" for="photo">物品照片（选填）</label>
+            <input type="file" id="photo" accept="image/jpeg,image/png,image/webp">
+            <p class="hint">建议拍物品整体，避开证件号、手机号、二维码，以及可以留作认领核验的未公开特征。</p>
+            <div class="photo-preview hidden" id="photo-preview">
+              <img id="photo-preview-img" alt="照片预览">
+              <button type="button" class="btn ghost" id="photo-remove">移除照片</button>
+            </div>
           </div>
         </section>
 
@@ -145,6 +155,10 @@
 
         <div class="submit-bar">
           <p id="status" class="status" role="status" aria-live="polite"></p>
+          <div id="photo-retry" class="photo-retry hidden">
+            <button type="button" class="btn" id="retry-photo">重试上传</button>
+            <button type="button" class="btn ghost" id="skip-photo">跳过照片</button>
+          </div>
           <button type="submit" id="submit-btn" class="submit">提交遗失登记</button>
         </div>
       </form>

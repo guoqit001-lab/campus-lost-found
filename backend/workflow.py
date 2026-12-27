@@ -2,13 +2,14 @@
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import get_db, lost_view, owner_view, found_public, local_time
+from app import get_db, lost_view, owner_view, found_public, local_time, store_photo, remove_photo_file, PHOTO_DIR
 from backend.auth import csrf_user, current_user, staff_at
 from backend.db import Claim, ClaimMessage, ContactShare, Deposit, Desk, DeskStaff, Notification, Report, User
 from backend.schemas import LocationIn
@@ -89,6 +90,8 @@ def claim_view(db, claim, user):
             "lost_report_id": claim.lost_report_id, "status": claim.status,
             "custody_status": found.custody_status, "available_actions": actions,
             "handover": {"handed_over": claim.handed_over, "received": claim.received},
+            "found_item": {"item_name": found.item_name, "description": found.description,
+                           "photo_url": ("/api/claims/%d/photo" % claim.claim_id) if found.photo_key else None},
             "evidence_text": claim.evidence_text, "reason": claim.reason, "shared_contacts": shares}
 
 
@@ -139,6 +142,60 @@ def patch_report(report_id: int, data: ReportPatch, user: User = Depends(csrf_us
         row.lng, row.lat, row.radius_m, row.location_note = loc.lng, loc.lat, loc.radius_m, loc.location_note
     db.commit()
     return {"report_id": row.report_id, "report_status": row.report_status}
+
+
+@router.put("/reports/{report_id}/photo")
+def put_photo(report_id: int, file: UploadFile = File(...),
+              user: User = Depends(csrf_user), db: Session = Depends(get_db)):
+    row = get_report(db, report_id, "found", lock=True)
+    if row.owner_id != user.user_id:
+        raise HTTPException(403, "not your report")
+    if row.report_status != "active" or row.custody_status in {"at_desk", "returned"}:
+        raise HTTPException(409, "photo cannot be changed now")
+    key = store_photo(file.file.read())
+    old = row.photo_key
+    row.photo_key = key
+    try:
+        db.commit()
+    except Exception:
+        remove_photo_file(key)
+        raise
+    if old:
+        remove_photo_file(old)
+    return {"report_id": row.report_id, "photo_url": "/api/reports/%d/photo" % row.report_id}
+
+
+@router.delete("/reports/{report_id}/photo")
+def delete_photo(report_id: int, user: User = Depends(csrf_user), db: Session = Depends(get_db)):
+    row = get_report(db, report_id, "found", lock=True)
+    if row.owner_id != user.user_id:
+        raise HTTPException(403, "not your report")
+    if row.report_status != "active" or row.custody_status in {"at_desk", "returned"}:
+        raise HTTPException(409, "photo cannot be changed now")
+    old = row.photo_key
+    row.photo_key = None
+    db.commit()
+    remove_photo_file(old)
+    return {"report_id": row.report_id, "photo_url": None}
+
+
+@router.get("/reports/{report_id}/photo")
+def owner_photo(report_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    row = db.get(Report, report_id)
+    if row is None or row.owner_id != user.user_id or not row.photo_key:
+        raise HTTPException(404, "photo not found")
+    return FileResponse(PHOTO_DIR / row.photo_key)
+
+
+@router.get("/claims/{claim_id}/photo")
+def claim_photo(claim_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    claim = get_claim(db, claim_id)
+    if not claim_participant(db, claim, user):
+        raise HTTPException(403, "not a claim participant")
+    found = get_report(db, claim.found_report_id, "found")
+    if not found.photo_key:
+        raise HTTPException(404, "photo not found")
+    return FileResponse(PHOTO_DIR / found.photo_key)
 
 
 class DeskRequest(BaseModel):

@@ -184,6 +184,23 @@ function renderClaim(claim) {
   const detail = $('claim-detail');
   $('claim-title').textContent = claim.item_name || '认领 #' + claimId;
   detail.replaceChildren(node('p', label(claimStatus, claim.status) + ' · ' + label(custody, claim.custody_status)));
+  if (claim.found_item) {
+    detail.append(node('h3', '拾物信息'));
+    detail.append(node('p', claim.found_item.item_name || '', 'record-meta'));
+    if (claim.found_item.description) {
+      detail.append(node('p', claim.found_item.description, 'preserve-lines'));
+    }
+    if (claim.found_item.photo_url) {
+      const img = node('img', null, 'found-photo');
+      img.src = claim.found_item.photo_url;
+      img.alt = claim.found_item.item_name || '拾物照片';
+      img.loading = 'lazy';
+      img.addEventListener('error', () => {
+        img.replaceWith(node('p', '照片加载失败', 'record-meta'));
+      });
+      detail.append(img);
+    }
+  }
   if (claim.found_report_id) detail.append(node('p', '拾物记录 #' + claim.found_report_id, 'record-meta'));
   for (const [heading, value] of [['认领材料', claim.evidence_text], ['核验说明', claim.reason]]) {
     if (value) detail.append(node('h3', heading), node('p', value, 'preserve-lines'));

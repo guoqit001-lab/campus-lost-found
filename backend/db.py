@@ -24,6 +24,7 @@ class Report(Base):
     item_name: Mapped[str] = mapped_column(String(120), nullable=False)
     category: Mapped[str] = mapped_column(String(40), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    photo_key: Mapped[str | None] = mapped_column(String(128))
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     noticed_missing_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

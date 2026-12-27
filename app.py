@@ -9,9 +9,12 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, FileResponse
 import httpx
 from fastapi.staticfiles import StaticFiles
+import io
+import uuid
+from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -77,6 +80,43 @@ def local_time(value):
     return value.astimezone(timezone(timedelta(hours=8))).isoformat()
 
 
+PHOTO_DIR = Path(os.getenv("PHOTO_DIR", str(Path(__file__).resolve().parent / "data" / "photos")))
+PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
+MAX_PHOTO_PIXELS = 30_000_000
+
+
+def store_photo(data: bytes) -> str:
+    """校验并重新编码照片：剥掉 EXIF、缩到 1600 以内、统一存 JPEG。返回存储键。"""
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(413, "photo too large")
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            if img.format not in ("JPEG", "PNG", "WEBP"):
+                raise HTTPException(415, "unsupported photo format")
+            if img.width * img.height > MAX_PHOTO_PIXELS:
+                raise HTTPException(413, "photo too large")
+            img.load()
+            img = img.convert("RGB")
+            img.thumbnail((1600, 1600))
+            key = uuid.uuid4().hex + ".jpg"
+            img.save(PHOTO_DIR / key, "JPEG", quality=85)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(415, "unsupported photo format")
+    return key
+
+
+def remove_photo_file(key):
+    if not key:
+        return
+    try:
+        (PHOTO_DIR / key).unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
 def public_location(report: Report):
     if report.location_precision == "unknown":
         return None
@@ -99,6 +139,7 @@ def found_public(report: Report, desk=None, distance=None):
             "category": report.category, "description": report.description,
             "occurred_at": local_time(report.occurred_at), "custody_status": report.custody_status,
             "public_location": public_location(report),
+            "photo_url": ("/api/found-reports/%d/photo" % report.report_id) if report.photo_key else None,
             "pickup_desk": desk_public(desk) if report.custody_status == "at_desk" else None,
             # 已申请交存但工作人员还没接收：给认领人一个预期地点，标注“尚未接收”
             "deposit_desk": desk_public(desk) if report.custody_status == "pending_deposit" else None,
@@ -128,6 +169,7 @@ def owner_view(report: Report, desk=None):
             "report_status": report.report_status,
             "custody_status": report.custody_status,
             "desk": desk_public(desk),
+            "photo_url": ("/api/reports/%d/photo" % report.report_id) if report.photo_key else None,
             "location": {"name": report.location_name, "location_precision": report.location_precision,
                          "lng": report.lng, "lat": report.lat,
                          "radius_m": report.radius_m, "location_note": report.location_note}}
@@ -215,6 +257,15 @@ def found_detail(report_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "found report not found")
     desk = db.get(Desk, row.desk_id) if row.desk_id else None
     return found_public(row, desk)
+
+
+@app.get("/api/found-reports/{report_id}/photo")
+def found_photo(report_id: int, db: Session = Depends(get_db)):
+    row = db.get(Report, report_id)
+    if row is None or row.type != "found" or row.report_status != "active" \
+            or row.custody_status == "returned" or not row.photo_key:
+        raise HTTPException(404, "photo not found")
+    return FileResponse(PHOTO_DIR / row.photo_key)
 
 
 @app.get("/api/reports/{lost_id}/matches")

@@ -94,3 +94,16 @@ dialog::backdrop { background: #0007; }
   .nav { gap: .4rem .8rem; }
   .nav .brand { flex-basis: 100%; }
 }
+
+/* 拾物照片 */
+.found-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  width: auto;
+  height: auto;
+  margin: 8px 0;
+  border-radius: 8px;
+  object-fit: contain;
+  background: #f2f4f6;
+}

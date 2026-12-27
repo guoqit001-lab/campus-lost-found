@@ -43,6 +43,7 @@
 - 拾物用 `occurred_at`（必填），遗失用 `last_seen_at` / `noticed_missing_at`（可空）。
 - 类别：`bottle / card / electronics / umbrella / bag / other`（服务器不校验枚举，但前端只给这六个）。
 - 地点四态：`point / area / text / unknown`，`unknown` 只有遗失可用。
+- 拾物可选一张照片：先 `POST /api/reports` 拿到 `report_id`，再用 `PUT /api/reports/{id}/photo` 上传（`multipart/form-data`，字段名 `file`）。照片失败不影响登记，页面提供「重试上传」和「跳过照片」。`post` 里不传照片字段。
 
 **字段以服务器 `/docs` 为准**：目前 `ReportIn` 没有「核验特征」字段，所以 A 端不提交它；`ReportPatch.report_status` 目前接受 `"withdrawn"` 和 `"closed"`（后者需 B 应用补丁），所以「我的登记」同时提供「已找回」和「撤回」。
 
@@ -57,6 +58,8 @@
 | PATCH | `/api/reports/{id}` | `report_status` = `withdrawn`（撤回）/ `closed`（已找回） |
 | GET | `/api/desks` | 招领处列表 |
 | POST | `/api/reports/{id}/deposit-request`、`/cancel-deposit` | 交存与撤销 |
+| PUT / DELETE | `/api/reports/{id}/photo` | 上传 / 替换 / 移除拾物照片 |
+| GET | `/api/reports/{id}/photo` | 登记人专用照片地址 |
 | GET | `/api/map-config` | 高德 key 与代理地址 |
 
 状态枚举：`custody_status = held_by_finder / pending_deposit / at_desk / returned`；`report_status = active / withdrawn / closed`，未打补丁的服务器只允许 PATCH 成 `withdrawn`。
@@ -92,5 +95,5 @@ deposit-request / cancel-deposit -> 200，状态在 pending_deposit 与 held_by_
 ## 还没做的
 
 - 演示数据 `static/data/demo-reports.json` 仍是 V2 结构，没迁到 V4。
-- 照片上传、地点搜索联想、照片脱敏未做（V4 里列为后续）。
+- 地点搜索联想未做；照片已支持单张（格式/大小校验、EXIF 剥离在服务端），多图未做。
 - `static/register/` 目录拆分没做，JS/CSS 暂时平铺在 `static/` 下。

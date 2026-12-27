@@ -90,6 +90,35 @@
     window.location.href = '/login.html?next=' + encodeURIComponent('/my-reports.html');
   }
 
+  function uploadPhoto(reportId, file) {
+    var fd = new FormData();
+    fd.append('file', file);
+    return fetch(API_BASE + '/api/reports/' + reportId + '/photo', {
+      method: 'PUT',
+      headers: { 'X-CSRF-Token': CSRF },
+      body: fd
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+        if (!res.ok) {
+          var err = new Error('HTTP ' + res.status);
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  function photoErrorText(status) {
+    if (status === 413) { return '照片太大，超过 5MB。'; }
+    if (status === 415) { return '不支持该图片格式，请用 JPG/PNG/WebP。'; }
+    if (status === 409) { return '记录已交存或已归还，不能再改照片。'; }
+    return '照片操作失败，请稍后重试。';
+  }
+
   function renderEmpty(text) {
     listBox.innerHTML = '';
     listBox.appendChild(el('div', 'empty', text));
@@ -142,12 +171,47 @@
         : (closed ? '已找回' : (withdrawn ? '已撤回' : '进行中'));
       card.appendChild(el('p', 'meta', '状态：' + stateText));
 
+      if (item.type === 'found' && item.photo_url) {
+        var photo = document.createElement('img');
+        photo.className = 'report-photo';
+        photo.src = item.photo_url + '?t=' + Date.now();
+        photo.alt = item.item_name || '物品照片';
+        card.appendChild(photo);
+      }
+
       var actions = el('div', 'report-actions');
 
       // 点词条或按钮跳到拾物搜索页：遗失带记录编号看候选，拾物进通用搜索
       actions.appendChild(actionButton(item.type === 'lost' ? '查看候选' : '去搜拾物', function () {
         window.location.href = searchUrl(item);
       }));
+
+      var photoEditable = item.type === 'found' && item.report_status === 'active'
+        && item.custody_status !== 'at_desk' && item.custody_status !== 'returned' && !withdrawn;
+      if (photoEditable) {
+        actions.appendChild(actionButton(item.photo_url ? '替换照片' : '上传照片', function () {
+          var input = document.createElement('input');
+          input.type = 'file';
+          input.accept = 'image/jpeg,image/png,image/webp';
+          input.addEventListener('change', function () {
+            var file = input.files && input.files[0];
+            if (!file) { return; }
+            uploadPhoto(item.report_id, file).then(load).catch(function (err) {
+              if (err.status === 401) { goLogin(); return; }
+              window.alert(photoErrorText(err.status));
+            });
+          });
+          input.click();
+        }));
+        if (item.photo_url) {
+          actions.appendChild(actionButton('移除照片', function () {
+            request('DELETE', '/api/reports/' + item.report_id + '/photo').then(load).catch(function (err) {
+              if (err.status === 401) { goLogin(); return; }
+              window.alert(photoErrorText(err.status));
+            });
+          }, true));
+        }
+      }
 
       if (item.type === 'lost' && item.report_status === 'active') {
         actions.appendChild(actionButton('已找回', function () {
@@ -230,51 +294,34 @@
     if (old) { old.parentNode.removeChild(old); }
 
     var box = el('div', 'desk-pick');
-    box.appendChild(el('span', 'hint', '加载招领处…'));
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 40;
+    input.placeholder = '填写值班处名称，如：东门保卫处';
+    box.appendChild(input);
+
+    var ok = actionButton('确认交存', function () {
+      var name = input.value.trim();
+      if (!name) { input.focus(); return; }
+      ok.disabled = true;
+      request('POST', '/api/reports/' + reportId + '/deposit-request', { desk_name: name })
+        .then(load)
+        .catch(function (err) {
+          ok.disabled = false;
+          if (err.status === 401) { goLogin(); return; }
+          window.alert(errorText(err.data, '提交失败，请稍后重试。'));
+        });
+    });
+
+    var cancel = actionButton('取消', function () {
+      box.parentNode.removeChild(box);
+    }, true);
+
+    box.appendChild(ok);
+    box.appendChild(cancel);
     card.appendChild(box);
-
-    request('GET', '/api/desks')
-      .then(function (data) {
-        var desks = (data && data.items) || data || [];
-        box.innerHTML = '';
-
-        if (!desks.length) {
-          box.appendChild(el('span', 'hint', '暂无可用招领处。'));
-          return;
-        }
-
-        var select = document.createElement('select');
-        desks.forEach(function (desk) {
-          var option = document.createElement('option');
-          option.value = desk.desk_id;
-          option.textContent = desk.name + (desk.opening_hours ? '（' + desk.opening_hours + '）' : '');
-          select.appendChild(option);
-        });
-
-        var ok = actionButton('确认交存', function () {
-          ok.disabled = true;
-          request('POST', '/api/reports/' + reportId + '/deposit-request', { desk_id: parseInt(select.value, 10) })
-            .then(load)
-            .catch(function (err) {
-              ok.disabled = false;
-              window.alert(errorText(err.data, '提交失败，请稍后重试。'));
-            });
-        });
-
-        var cancel = actionButton('取消', function () {
-          box.parentNode.removeChild(box);
-        }, true);
-
-        box.appendChild(select);
-        box.appendChild(ok);
-        box.appendChild(cancel);
-      })
-      .catch(function () {
-        box.innerHTML = '';
-        box.appendChild(el('span', 'hint', '招领处加载失败。'));
-      });
+    input.focus();
   }
-
   function load() {
     request('GET', '/api/me')
       .then(function (data) {
