@@ -1,5 +1,5 @@
 import {
-  $, api, appendDesk, button, claimStatus, custody, dateText, displayError,
+  $, api, appendDesk, appendFoundAppearance, button, claimStatus, custody, dateText, displayError,
   label, link, node, positiveId, renderPager, show
 } from '../results/shared.js';
 
@@ -202,11 +202,22 @@ function renderClaim(claim) {
     }
   }
   if (claim.found_report_id) detail.append(node('p', '拾物记录 #' + claim.found_report_id, 'record-meta'));
+  if (claim.found_item) {
+    const item = node('section', null, 'stack');
+    item.setAttribute('aria-labelledby', 'claim-found-title');
+    const heading = node('h3', '拾物信息');
+    heading.id = 'claim-found-title';
+    item.append(heading);
+    if (claim.found_item.item_name) item.append(node('p', claim.found_item.item_name));
+    appendFoundAppearance(item, claim.found_item);
+    detail.append(item);
+  }
   for (const [heading, value] of [['认领材料', claim.evidence_text], ['核验说明', claim.reason]]) {
     if (value) detail.append(node('h3', heading), node('p', value, 'preserve-lines'));
   }
-  if (claim.handover && (claim.status === 'approved' || claim.status === 'completed')
-      && !claim.pickup_desk && (claim.custody_status !== 'at_desk' || claim.handover.handed_over || claim.handover.received)) {
+  const directHandoverPending = claim.status === 'approved' && claim.custody_status === 'held_by_finder';
+  const directHandoverCompleted = claim.status === 'completed' && claim.handover?.handed_over && claim.handover.received;
+  if (claim.handover && !claim.pickup_desk && (directHandoverPending || directHandoverCompleted)) {
     detail.append(node('p', (claim.handover.handed_over ? '拾取者已确认交出' : '拾取者待确认交出')
       + ' · ' + (claim.handover.received ? '失主已确认收到' : '失主待确认收到'), 'record-meta'));
   }

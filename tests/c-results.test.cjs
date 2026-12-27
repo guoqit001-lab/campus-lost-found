@@ -5,6 +5,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const baseURL = process.env.CAMPUS_TEST_BASE_URL || 'http://127.0.0.1:8000';
 const stamp = minute => '2026-12-05T12:' + minute + ':00+08:00';
 const evidence = '充电盒内侧有蓝点';
+const umbrellaEvidence = '伞柄底部贴着一小段黄色胶带';
 const mapUrl = 'https://webapi.amap.com/maps?**';
 
 function sdkDouble() {
@@ -74,14 +75,14 @@ async function findItem(page, name, options = {}) {
   return card;
 }
 
-async function applyFor(page, name, lostId) {
+async function applyFor(page, name, lostId, material = evidence) {
   const card = await findItem(page, name, { lostId });
   await card.getByRole('button', { name: '查看详情' }).click();
   await page.getByRole('button', { name: '这是我的' }).click();
-  await page.getByLabel('认领说明与未公开特征').fill(evidence);
+  await page.getByLabel('认领说明与未公开特征').fill(material);
   await page.getByRole('button', { name: '提交认领' }).click();
   await page.waitForURL(/\/claims\/index\.html\?claim_id=\d+/);
-  await page.getByText(evidence, { exact: true }).waitFor();
+  await page.getByText(material, { exact: true }).waitFor();
   return new URL(page.url()).searchParams.get('claim_id');
 }
 
@@ -202,6 +203,7 @@ test('按新版说明联调 A 登记、B 接口和 C 页面', { timeout: 120000 
     await ownerPage.reload();
     await action(ownerPage, '确认已收到');
     await ownerPage.getByText('已完成 · 已归还').waitFor();
+    await ownerPage.getByText('拾取者已确认交出 · 失主已确认收到', { exact: true }).waitFor();
     const again = await write(owner, '/api/claims/' + id, { action: 'confirm_received' }, 200, 'patch');
     assert.equal(again.status, 'completed');
     await strangerPage.reload();
@@ -227,7 +229,7 @@ test('按新版说明联调 A 登记、B 接口和 C 页面', { timeout: 120000 
     await ownerPage.getByLabel('领取地点').selectOption(String(desk.desk_id));
     await ownerPage.getByRole('button', { name: '搜索', exact: true }).click();
     await ownerPage.getByRole('heading', { name: deskItem }).waitFor();
-    const id = await applyFor(ownerPage, deskItem);
+    const id = await applyFor(ownerPage, deskItem, undefined, umbrellaEvidence);
     await deskPage.getByLabel('处理阶段').selectOption('review');
     await deskPage.getByRole('link', { name: '查看认领 #' + id }).click();
     await deskPage.getByText('领取地点 · ' + desk.name).waitFor();
@@ -237,8 +239,10 @@ test('按新版说明联调 A 登记、B 接口和 C 页面', { timeout: 120000 
     await deskPage.getByRole('link', { name: '查看认领 #' + id }).click();
     await action(deskPage, '确认已现场交付');
     await deskPage.getByText('已完成 · 已归还').waitFor();
+    assert.equal(await deskPage.getByText(/拾取者.*确认交出|失主.*确认收到/).count(), 0);
     await ownerPage.reload();
     await ownerPage.getByText('已完成 · 已归还').waitFor();
+    assert.equal(await ownerPage.getByText(/拾取者.*确认交出|失主.*确认收到/).count(), 0);
   });
 
   await t.test('未登录、底图不可用和窄屏', async () => {
@@ -258,5 +262,111 @@ test('按新版说明联调 A 登记、B 接口和 C 页面', { timeout: 120000 
       await page.screenshot({ path: process.env.CAMPUS_TEST_SCREENSHOT, fullPage: true });
     }
     await guest.close();
+  });
+
+  await t.test('拾物照片和公开描述可在搜索、详情和认领中查看', async () => {
+    const createBottle = (item_name, description = '') => write(finder, '/api/reports', {
+      type: 'found', item_name, category: 'bottle', description, occurred_at: stamp('44'), location: point(114.362)
+    }, 201);
+    const name = '浅蓝保温杯' + suffix;
+    const photoOnlyName = '仅照片水杯' + suffix;
+    const textOnlyName = '仅描述水杯' + suffix;
+    const brokenName = '照片加载失败水杯' + suffix;
+    const description = '杯身浅蓝，杯盖带提环。\n' + '公开外观特征。'.repeat(20);
+    const [full, photoOnly, textOnly, broken] = await Promise.all([
+      createBottle(name, description),
+      createBottle(photoOnlyName),
+      createBottle(textOnlyName, '黑色磨砂杯身'),
+      createBottle(brokenName, '杯身有白色条纹')
+    ]);
+    const publicPhoto = id => '/api/found-reports/' + id + '/photo';
+    const fixturePhotos = new Map([
+      [full.report_id, publicPhoto(full.report_id)],
+      [photoOnly.report_id, publicPhoto(photoOnly.report_id)],
+      [textOnly.report_id, null],
+      [broken.report_id, publicPhoto(broken.report_id)]
+    ]);
+    const addPhoto = record => fixturePhotos.has(record.report_id)
+      ? { ...record, photo_url: fixturePhotos.get(record.report_id) } : record;
+
+    // The current B endpoints serve the records. Only the proposed photo response fields and files are stubbed.
+    await ownerPage.route(/\/api\/(?:found-reports\?|reports\/\d+\/matches\?)/, async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({ response, json: { ...data, items: data.items.map(addPhoto) } });
+    });
+    await ownerPage.route(/\/api\/found-reports\/\d+$/, async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: addPhoto(await response.json()) });
+    });
+    await ownerPage.route(/\/api\/claims\/\d+$/, async route => {
+      const response = await route.fetch();
+      const claim = await response.json();
+      if (claim.found_report_id !== full.report_id) return route.fulfill({ response });
+      await route.fulfill({ response, json: { ...claim, found_item: {
+        item_name: name, description, photo_url: '/api/claims/' + claim.claim_id + '/photo'
+      } } });
+    });
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAAJElEQVR4nGMwrltGU8QwasGoBaMWjFowasGoBaMWjFowNCwAAH4yBT0bNHrUAAAAAElFTkSuQmCC',
+      'base64'
+    );
+    await ownerPage.route(/\/api\/(?:found-reports|claims)\/\d+\/photo$/, route =>
+      new URL(route.request().url()).pathname === publicPhoto(broken.report_id)
+        ? route.fulfill({ status: 404 })
+        : route.fulfill({ contentType: 'image/png', body: png }));
+
+    const dialog = ownerPage.getByRole('dialog', { name: '拾物详情' });
+    const preview = await findItem(ownerPage, name);
+    const thumbnail = preview.getByRole('img', { name: name + '的拾物照片' });
+    await thumbnail.scrollIntoViewIfNeeded();
+    await thumbnail.evaluate(image => image.decode());
+    assert.equal(await thumbnail.getAttribute('loading'), 'lazy');
+    assert.equal(await preview.locator('.found-description-preview').textContent(), description);
+
+    for (const [itemName, hint] of [
+      [photoOnlyName, '未填写公开描述。'],
+      [textOnlyName, '未上传照片。'],
+      [brokenName, '照片暂时无法显示。'],
+      [far, '未上传照片。']
+    ]) {
+      const card = await findItem(ownerPage, itemName);
+      await card.getByRole('button', { name: '查看详情' }).click();
+      await dialog.getByText(hint, { exact: true }).waitFor();
+      if (itemName === photoOnlyName) await dialog.getByRole('img').evaluate(image => image.decode());
+      if (itemName === textOnlyName) await dialog.getByText('黑色磨砂杯身', { exact: true }).waitFor();
+      if (itemName === brokenName) await dialog.getByText('杯身有白色条纹', { exact: true }).waitFor();
+      assert.equal(await dialog.getByRole('button', { name: '这是我的' }).isEnabled(), true);
+      await dialog.getByRole('button', { name: '关闭详情' }).click();
+    }
+
+    const lost = await write(owner, '/api/reports', {
+      type: 'lost', item_name: '遗失保温杯' + suffix, category: 'bottle', last_seen_at: stamp('30'),
+      location: { location_precision: 'unknown' }
+    }, 201);
+    await ownerPage.setViewportSize({ width: 390, height: 844 });
+    const candidate = await findItem(ownerPage, name, { lostId: lost.report_id });
+    const candidatePhoto = candidate.getByRole('img', { name: name + '的拾物照片' });
+    await candidatePhoto.scrollIntoViewIfNeeded();
+    await candidatePhoto.evaluate(image => image.decode());
+    await candidate.getByRole('button', { name: '查看详情' }).click();
+    const viewPhoto = dialog.getByRole('link', { name: /查看大图/ });
+    await viewPhoto.getByRole('img').evaluate(image => image.decode());
+    assert.equal(await viewPhoto.getAttribute('href'), publicPhoto(full.report_id));
+    assert.equal(await viewPhoto.getAttribute('target'), '_blank');
+    await dialog.getByRole('button', { name: '这是我的' }).click();
+    assert.equal(await dialog.locator('.found-appearance .preserve-lines').textContent(), description);
+    await dialog.getByLabel('认领说明与未公开特征').fill(evidence);
+    await dialog.getByRole('button', { name: '提交认领' }).click();
+    await ownerPage.waitForURL(/\/claims\/index\.html\?claim_id=\d+/);
+
+    const claim = ownerPage.getByRole('region', { name: '拾物信息' });
+    await claim.getByText(name, { exact: true }).waitFor();
+    await claim.getByRole('img').evaluate(image => image.decode());
+    assert.equal(await claim.locator('.preserve-lines').textContent(), description);
+    assert.match(await claim.getByRole('link', { name: /查看大图/ }).getAttribute('href'), /^\/api\/claims\/\d+\/photo$/);
+    await ownerPage.getByText(evidence, { exact: true }).waitFor();
+    assert.equal(await claim.getByText(evidence, { exact: true }).count(), 0);
+    assert.ok(await ownerPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
 });
