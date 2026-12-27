@@ -232,8 +232,10 @@ def request_deposit(report_id: int, data: DeskRequest, user: User = Depends(csrf
             db.add(desk)
             db.flush()
             # 课程演示：新值班处沿用已有的值班人员，保证值班页能看到这件物品
-            for staff in db.scalars(select(DeskStaff)).all():
-                db.add(DeskStaff(desk_id=desk.desk_id, user_id=staff.user_id))
+            # 同一值班人员可能绑了多个点，这里按 user_id 去重后再复制
+            staff_user_ids = {s.user_id for s in db.scalars(select(DeskStaff)).all()}
+            for staff_user_id in staff_user_ids:
+                db.add(DeskStaff(desk_id=desk.desk_id, user_id=staff_user_id))
     if desk is None:
         raise HTTPException(422, "desk not available")
 
