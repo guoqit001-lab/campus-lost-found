@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# 运行期数据与上传照片（不提交）
+data/
+demo.db
