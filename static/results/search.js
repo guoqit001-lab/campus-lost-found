@@ -1,5 +1,5 @@
 import {
-  $, api, apiDateTime, appendDesk, button, categories, custody, dateText, displayError,
+  $, api, apiDateTime, appendDesk, appendFoundAppearance, button, categories, custody, dateText, displayError,
   label, localDateTime, node, positiveId, renderPager, safePoint, show
 } from './shared.js';
 import { setupMap } from './map.js';
@@ -88,9 +88,9 @@ function title(record) {
   return record.item_name || label(categories, record.category);
 }
 
-function foundSummary(container, record, heading) {
-  container.append(node(heading, title(record)));
-  if (record.description) container.append(node('p', record.description, 'preserve-lines'));
+function foundSummary(container, record, { thumbnail = false } = {}) {
+  container.append(node('h3', title(record)));
+  appendFoundAppearance(container, record, { thumbnail });
   container.append(node('p', [
     label(categories, record.category), dateText(record.occurred_at), label(custody, record.custody_status)
   ].join(' · '), 'record-meta'));
@@ -124,7 +124,7 @@ function drawResults(data, filters, changePage) {
   cards.clear();
   for (const record of data.items) {
     const card = node('li', null, 'record');
-    foundSummary(card, record, 'h3');
+    foundSummary(card, record, { thumbnail: true });
     const actions = node('div', null, 'actions');
     actions.append(button('查看详情', () => openDetails(record.report_id)));
     if (safePoint(record.public_location)) {
@@ -240,7 +240,7 @@ async function openDetails(rawId) {
     const record = await api('/found-reports/' + id);
     if (current !== detailNumber || !dialog.open) return;
     const detail = $('found-detail');
-    foundSummary(detail, record, 'h3');
+    foundSummary(detail, record);
     const startClaim = button('这是我的', () => {
       const form = claimForm(id);
       startClaim.replaceWith(form);

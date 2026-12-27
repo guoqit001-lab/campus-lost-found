@@ -103,6 +103,44 @@ export function safePoint(location) {
   return [location.lng, location.lat];
 }
 
+export function appendFoundAppearance(container, record, { thumbnail = false } = {}) {
+  const description = typeof record.description === 'string' ? record.description.trim() : '';
+  const photoUrl = record.photo_url;
+  const hasPhoto = typeof photoUrl === 'string' && /^\/api\/(?:found-reports|claims)\/[1-9]\d*\/photo$/.test(photoUrl);
+  if (thumbnail && !description && !hasPhoto) return;
+
+  const appearance = node('div', null, 'found-appearance');
+  if (hasPhoto) {
+    const image = node('img', null, thumbnail ? 'found-thumbnail' : 'found-photo');
+    image.alt = record.item_name ? record.item_name + '的拾物照片' : '拾物照片';
+    image.decoding = 'async';
+    if (thumbnail) {
+      image.loading = 'lazy';
+      image.addEventListener('error', () => image.remove(), { once: true });
+      appearance.append(image);
+    } else {
+      const view = link(null, photoUrl);
+      view.className = 'found-photo-link';
+      view.target = '_blank';
+      view.rel = 'noopener noreferrer';
+      view.append(image, node('span', '查看大图'));
+      image.addEventListener('error', () => {
+        view.replaceWith(node('p', '照片暂时无法显示。', 'hint'));
+      }, { once: true });
+      appearance.append(view);
+    }
+    image.src = photoUrl;
+  } else if (!thumbnail) {
+    appearance.append(node('p', '未上传照片。', 'hint'));
+  }
+  if (description) {
+    appearance.append(node('p', description, thumbnail ? 'preserve-lines found-description-preview' : 'preserve-lines'));
+  } else if (!thumbnail) {
+    appearance.append(node('p', '未填写公开描述。', 'hint'));
+  }
+  container.append(appearance);
+}
+
 export function appendDesk(container, desk) {
   if (!desk) return;
   const section = node('div', null, 'pickup');

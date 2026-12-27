@@ -84,6 +84,37 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .record.is-selected { border-color: var(--accent); background: var(--soft); }
 .pickup { display: grid; gap: .15rem; margin-top: .3rem; padding: .55rem .65rem; background: var(--soft); border-radius: .32rem; font-size: .875rem; }
 .preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
+.found-appearance { display: grid; gap: .35rem; min-width: 0; }
+.found-appearance:empty { display: none; }
+.found-thumbnail {
+  display: block;
+  width: min(100%, 7rem);
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: .3rem;
+  background: var(--soft);
+}
+.found-description-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.found-photo-link {
+  display: grid;
+  justify-items: start;
+  justify-self: start;
+  gap: .2rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.found-photo {
+  display: block;
+  max-width: 100%;
+  max-height: min(48vh, 26rem);
+  border-radius: .3rem;
+  object-fit: contain;
+}
 dialog { width: min(36rem, calc(100% - 1.5rem)); max-height: 88vh; color: inherit; border: 1px solid var(--line); border-radius: .6rem; padding: 1.1rem; }
 dialog::backdrop { background: #0007; }
 @media (max-width: 48rem) {
