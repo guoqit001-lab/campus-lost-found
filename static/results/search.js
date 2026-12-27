@@ -103,16 +103,6 @@ function foundSummary(container, record, { thumbnail = false } = {}) {
   if (record.custody_status === 'pending_deposit' && record.deposit_desk) {
     container.append(node('p', '待交存至 · ' + (record.deposit_desk.name || '招领处') + '（尚未接收，等确认后再前往）', 'record-meta'));
   }
-  if (record.photo_url) {
-    const img = node('img', null, 'found-photo');
-    img.src = record.photo_url;
-    img.alt = title(record);
-    img.loading = 'lazy';
-    img.addEventListener('error', () => {
-      img.replaceWith(node('p', '照片加载失败', 'record-meta'));
-    });
-    container.append(img);
-  }
 }
 
 function selectCard(record) {

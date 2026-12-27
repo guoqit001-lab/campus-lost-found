@@ -321,6 +321,7 @@ test('按新版说明联调 A 登记、B 接口和 C 页面', { timeout: 120000 
     const thumbnail = preview.getByRole('img', { name: name + '的拾物照片' });
     await thumbnail.scrollIntoViewIfNeeded();
     await thumbnail.evaluate(image => image.decode());
+    assert.equal(await preview.getByRole('img').count(), 1);
     assert.equal(await thumbnail.getAttribute('loading'), 'lazy');
     assert.equal(await preview.locator('.found-description-preview').textContent(), description);
 
@@ -352,6 +353,7 @@ test('按新版说明联调 A 登记、B 接口和 C 页面', { timeout: 120000 
     await candidate.getByRole('button', { name: '查看详情' }).click();
     const viewPhoto = dialog.getByRole('link', { name: /查看大图/ });
     await viewPhoto.getByRole('img').evaluate(image => image.decode());
+    assert.equal(await dialog.getByRole('img').count(), 1);
     assert.equal(await viewPhoto.getAttribute('href'), publicPhoto(full.report_id));
     assert.equal(await viewPhoto.getAttribute('target'), '_blank');
     await dialog.getByRole('button', { name: '这是我的' }).click();
@@ -363,6 +365,9 @@ test('按新版说明联调 A 登记、B 接口和 C 页面', { timeout: 120000 
     const claim = ownerPage.getByRole('region', { name: '拾物信息' });
     await claim.getByText(name, { exact: true }).waitFor();
     await claim.getByRole('img').evaluate(image => image.decode());
+    const claimDetail = ownerPage.locator('#claim-detail');
+    assert.equal(await claimDetail.getByRole('heading', { name: '拾物信息', exact: true }).count(), 1);
+    assert.equal(await claimDetail.getByRole('img').count(), 1);
     assert.equal(await claim.locator('.preserve-lines').textContent(), description);
     assert.match(await claim.getByRole('link', { name: /查看大图/ }).getAttribute('href'), /^\/api\/claims\/\d+\/photo$/);
     await ownerPage.getByText(evidence, { exact: true }).waitFor();
